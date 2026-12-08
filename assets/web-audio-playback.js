@@ -59,10 +59,11 @@
         const init = proto.init, load = proto.load, unload = proto.unload, play = proto.play;
         proto.init = function (options) {
             const source = options && (Array.isArray(options.src) ? options.src[0] : options.src);
-            if (eligible(source) && window.__musicStreamingHowl && window.__musicStreamingHowl(this, options, source))
-                return this;
-            if (eligible(source)) options = Object.assign({}, options, {html5: false});
-            return init.call(this, options);
+            const music = eligible(source);
+            const streaming = music && window.__musicStreamingHowl?.(this, options, source);
+            const result = streaming ? this : init.call(this, music ? {...options, html5: false} : options);
+            window.__musicBindTrackPlayback?.(this, source);
+            return result;
         };
         proto.load = function () {
             const source = sourceOf(this);

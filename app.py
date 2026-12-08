@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
 APP_NAME = "网易云音乐"
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
 PLAYBACK_LOG_LIMIT = 2 * 1024 * 1024
@@ -1303,9 +1303,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                 self.audio_buffer.cancel_all()
             if not self.is_popup:
                 self.get_application().system_media.reset()
-                self.sync_lyrics_playback()
-            if self.desktop_lyrics:
-                self.desktop_lyrics.set_track("", "", "")
+            self.reset_desktop_lyrics()
             self.playback_notice.hide()
             self.stack.set_visible_child_name("web")
             self.progress.show()
@@ -1343,9 +1341,7 @@ class MusicWindow(Gtk.ApplicationWindow):
     def process_terminated(self, *_):
         if not self.is_popup:
             self.get_application().system_media.reset()
-            self.sync_lyrics_playback()
-        if self.desktop_lyrics:
-            self.desktop_lyrics.set_track("", "", "")
+        self.reset_desktop_lyrics()
         self.show_error("网页进程已停止。点击“重新加载”继续。")
 
     def system_media_message(self, _manager, result):
@@ -1359,7 +1355,6 @@ class MusicWindow(Gtk.ApplicationWindow):
         except (ValueError, TypeError):
             return
         self.get_application().system_media.update(message)
-        self.sync_lyrics_playback()
 
     def native_audio_message(self, _manager, result):
         if not self.get_window() or not is_player_uri(self.webview.get_uri()):
@@ -1661,12 +1656,12 @@ class MusicWindow(Gtk.ApplicationWindow):
                 self.desktop_lyrics = DesktopLyrics(
                     self.get_display(), lambda: self.show_desktop_lyrics(False),
                     self.app.config_dir / "desktop-lyrics.json",
-                    lambda action: self.app.media_control(action, {}),
+                    self.desktop_lyrics_control,
                 )
             self.desktop_lyrics.show()
-            self.sync_lyrics_playback()
         elif self.desktop_lyrics:
             self.desktop_lyrics.hide()
+            self.desktop_lyrics.set_playback(False, False, False, False)
         self.sync_desktop_lyrics()
 
     def destroy_desktop_lyrics(self, *_):
@@ -1674,15 +1669,15 @@ class MusicWindow(Gtk.ApplicationWindow):
             self.desktop_lyrics.destroy()
             self.desktop_lyrics = None
 
-    def sync_lyrics_playback(self):
-        if not self.desktop_lyrics_visible():
-            return
-        state = self.app.system_media.properties
-        playing = state["PlaybackStatus"].unpack() == "Playing"
-        self.desktop_lyrics.set_playback(
-            playing, state["CanPause" if playing else "CanPlay"].unpack(),
-            state["CanGoPrevious"].unpack(), state["CanGoNext"].unpack(),
-        )
+    def reset_desktop_lyrics(self):
+        if self.desktop_lyrics:
+            self.desktop_lyrics.set_track("", "", "")
+            self.desktop_lyrics.set_playback(False, False, False, False)
+
+    def desktop_lyrics_control(self, action):
+        if is_player_uri(self.webview.get_uri()):
+            script = "window.__musicDesktopLyrics?.control(" + json.dumps(action) + ")"
+            self.webview.run_javascript(script, None, None, None)
 
     def sync_desktop_lyrics(self):
         if not self.get_window() or not is_player_uri(self.webview.get_uri()):
@@ -1713,6 +1708,12 @@ class MusicWindow(Gtk.ApplicationWindow):
             return
         if not isinstance(message, dict):
             return
+        lyrics = self.desktop_lyrics
+        event = message.get("event")
+        if event == "controls":
+            lyrics.set_playback(*(message.get(key) is True for key in
+                                  ("playing", "toggle", "previoustrack", "nexttrack")))
+            return
         song = message.get("id")
         if not isinstance(song, str) or len(song) > 13 or song and not (song.isascii() and song.isdecimal()):
             return
@@ -1723,8 +1724,6 @@ class MusicWindow(Gtk.ApplicationWindow):
                 return ""
             return value[:limit].replace("\0", "").encode("utf-8", "replace").decode("utf-8")
 
-        lyrics = self.desktop_lyrics
-        event = message.get("event")
         if event == "track":
             lyrics.set_track(song, text("title", 220), text("stream", 40))
             lyrics.clock(message.get("position"))

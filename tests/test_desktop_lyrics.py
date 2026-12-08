@@ -28,10 +28,17 @@ class DesktopLyricsTests(unittest.TestCase):
         self.assertEqual(rows[0].words, ((10000, 725, "One "), (10725, 740, "two")))
         self.assertEqual(rows[0].translation, "逐字翻译")
 
-    def test_unavailable_yrc_uses_translated_lrc(self):
-        rows = parse_lyrics("[00:15.00]Three", "", "[00:15.01]三", "")
-        self.assertEqual((rows[0].time, rows[0].text, rows[0].translation), (15000, "Three", "三"))
-        self.assertFalse(rows[0].words)
+    def test_lrc_only_highlights_words_between_line_starts(self):
+        rows = parse_lyrics("[00:15.00]甲乙，丙\n[00:18.00]One two", "", "[00:18.01]一 二", "")
+        self.assertEqual(rows[0].words, ((15000, 1000, "甲"), (16000, 1000, "乙，"), (17000, 1000, "丙")))
+        self.assertEqual([word_progress(start, span, 16500) for start, span, _ in rows[0].words],
+                         [1, .5, 0])
+        self.assertEqual(rows[1].translation, "一 二")
+        self.assertEqual([word for _, _, word in rows[1].words], ["One ", "two"])
+
+    def test_lrc_highlight_finishes_before_a_long_instrumental_break(self):
+        rows = parse_lyrics("[00:02]甲乙\n[00:30]丙", "", "", "")
+        self.assertLess(rows[0].words[-1][0] + rows[0].words[-1][1], 30000)
 
     def test_word_progress_uses_duration_and_clamps_after_seeking(self):
         self.assertEqual([word_progress(1000, 800, at) for at in (800, 1000, 1400, 1800, 8000)],

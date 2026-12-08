@@ -33,6 +33,21 @@ def press(button=1, event_type=None):
 
 
 class WindowInteractionTests(unittest.TestCase):
+    def test_lyrics_controls_use_the_page_without_a_system_media_session(self):
+        window = SimpleNamespace(desktop_lyrics_visible=lambda: True, get_window=lambda: True,
+                                 webview=Mock(), desktop_lyrics=Mock())
+        window.webview.get_uri.return_value = app.HOME_URL
+        response = Mock()
+        response.get_js_value.return_value.to_string.return_value = json.dumps({
+            "event": "controls", "playing": False, "toggle": True, "previoustrack": True, "nexttrack": True,
+        })
+
+        app.MusicWindow.desktop_lyrics_message(window, None, response)
+        window.desktop_lyrics.set_playback.assert_called_once_with(False, True, True, True)
+        app.MusicWindow.desktop_lyrics_control(window, "nexttrack")
+        window.webview.run_javascript.assert_called_once_with(
+            'window.__musicDesktopLyrics?.control("nexttrack")', None, None, None)
+
     def test_opening_ignores_legacy_maximized_geometry(self):
         saved = {"width": 1858, "height": 1045, "maximized": True, "zoom": 1.5}
         self.assertEqual(app.opening_window_geometry(saved, (1858, 1045)),

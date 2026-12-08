@@ -8,7 +8,8 @@
 
     const send = (event, data) => handler.postMessage(JSON.stringify({event, ...data}));
     const cached = new Map();
-    let visible = false, queued = false, song = null, title = '', stream = '', position, advancing, pending, poll;
+    let visible = false, queued = false, song = null, title = '', stream = '', controls = '';
+    let position, advancing, pending, poll;
 
     async function load(id) {
         if (cached.has(id)) {
@@ -51,6 +52,11 @@
             position = undefined;
             send('track', {id, title, stream, position: current?.position});
         }
+        const nextControls = JSON.stringify(current?.controls || {});
+        if (nextControls !== controls) {
+            controls = nextControls;
+            send('controls', current?.controls);
+        }
         if (changed) {
             const old = pending;
             pending = null;
@@ -83,13 +89,14 @@
         } else {
             clearInterval(poll);
             song = null;
-            title = stream = '';
+            title = stream = controls = '';
             const old = pending;
             pending = null;
             old?.abort();
         }
     }
 
-    Object.defineProperty(window, '__musicDesktopLyrics', {value: {refresh: scheduleRefresh, setVisible}});
+    const control = action => { if (visible) window.__musicLyricControl?.(action); };
+    Object.defineProperty(window, '__musicDesktopLyrics', {value: {refresh: scheduleRefresh, setVisible, control}});
     window.addEventListener('pagehide', () => setVisible(false));
 })();
