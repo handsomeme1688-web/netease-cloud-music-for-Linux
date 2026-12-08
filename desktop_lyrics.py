@@ -14,6 +14,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 
 LRC_TIME = re.compile(r"\[(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+LRC_WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*|\d+|[^\W_]")
 YRC_LINE = re.compile(r"^\[(\d{1,9}),\d{1,9}\](.*)$")
 YRC_WORD = re.compile(r"\((\d{1,9}),(\d{1,9}),-?\d{1,3}\)")
 
@@ -54,6 +55,18 @@ def nearest(timestamps, target, tolerance=280):
     return None
 
 
+def estimated_words(text, start, next_start):
+    tokens = list(LRC_WORD.finditer(text))
+    if not tokens:
+        return ()
+    count = len(tokens)
+    duration = min(8000, next_start - start if next_start is not None else max(1500, 280 * count))
+    bounds = [0, *(token.start() for token in tokens[1:]), len(text)]
+    times = [start + duration * index // count for index in range(count + 1)]
+    return tuple((times[index], times[index + 1] - times[index], text[bounds[index]:bounds[index + 1]])
+                 for index in range(count))
+
+
 def parse_lyrics(lrc, yrc, translated, word_translation):
     translations = lrc_lines(translated)
     timed_translations = lrc_lines(word_translation)
@@ -76,8 +89,11 @@ def parse_lyrics(lrc, yrc, translated, word_translation):
                 translation = translations.get(nearest(translation_times, at), "")
             lines[at] = LyricLine(at, text, translation, words)
     if not lines:
-        for at, text in lrc_lines(lrc).items():
-            lines[at] = LyricLine(at, text, translations.get(nearest(translation_times, at), ""))
+        rows = sorted(lrc_lines(lrc).items())
+        for index, (at, text) in enumerate(rows):
+            next_start = rows[index + 1][0] if index + 1 < len(rows) else None
+            lines[at] = LyricLine(at, text, translations.get(nearest(translation_times, at), ""),
+                                  estimated_words(text, at, next_start))
     return [lines[at] for at in sorted(lines)]
 
 
@@ -146,11 +162,14 @@ box.music-lyric-panel {
     background-color: rgba(23,28,36,%(alpha).2f); border: 1px solid rgba(220,230,240,0.56);
     border-radius: 12px; padding: 5px;
 }
-box.music-lyric-panel.locked { background-color: transparent; border-color: transparent; }
+box.music-lyric-panel.locked { border-color: transparent; }
 label.music-lyric-line {
     color: %(color)s; font-size: %(size)dpx; font-weight: 700; text-shadow: none;
 }
 .music-lyric-stack { min-height: %(line_height)dpx; background: transparent; }
+.music-lyric-viewport, .music-lyric-viewport viewport, .music-lyric-viewport undershoot {
+    background: transparent; box-shadow: none;
+}
 .music-lyric-controls { background-color: rgba(30,28,35,0.86); border-radius: 7px; padding: 1px 5px; }
 .music-lyric-controls label, .music-lyric-controls button {
     color: #f6eee9; font-size: 12px; text-shadow: none;
@@ -261,6 +280,47 @@ def style_rounded_dialog(dialog, body, heading, action):
         context = widget.get_style_context()
         context.add_class(style)
         context.add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+class LyricViewport(Gtk.ScrolledWindow):
+    def __init__(self):
+        super().__init__(hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                         vscrollbar_policy=Gtk.PolicyType.NEVER, kinetic_scrolling=False)
+        self.get_style_context().add_class("music-lyric-viewport")
+        self.label = Gtk.Label(single_line_mode=True)
+        self.add(self.label)
+        self.cursor = (0, 0, 0)
+        self.adjustment = self.get_hadjustment()
+        self.adjustment.connect("changed", self.scroll_to_cursor)
+
+    def set_text(self, text):
+        self.cursor = (0, 0, 0)
+        self.label.set_text(text)
+
+    def follow(self, words, levels):
+        offset = 0
+        for (_, _, word), level in zip(words, levels):
+            end = offset + len(word.encode("utf-8"))
+            if level < 64:
+                self.cursor = (offset, end, level)
+                break
+            offset = end
+        else:
+            self.cursor = (offset, offset, 0)
+        self.scroll_to_cursor()
+
+    def scroll_to_cursor(self, *_):
+        width = self.adjustment.get_page_size()
+        limit = self.adjustment.get_upper() - width
+        if width <= 0 or limit <= 0:
+            return
+        layout = self.label.get_layout()
+        start, end, level = self.cursor
+        left = layout.get_cursor_pos(start)[0].x
+        right = layout.get_cursor_pos(end)[0].x
+        offset, _ = self.label.get_layout_offsets()
+        focus = offset + (left + (right - left) * level / 64) / Pango.SCALE
+        self.adjustment.set_value(max(0, min(limit, focus - width * .6)))
 
 
 class DesktopLyrics(Gtk.Window):
@@ -540,14 +600,15 @@ class DesktopLyrics(Gtk.Window):
         self.change_style(key, color)
 
     def make_line(self):
-        label = Gtk.Label(single_line_mode=True, max_width_chars=1)
-        label.set_ellipsize(Pango.EllipsizeMode.END)
-        label.get_style_context().add_class("music-lyric-line")
-        self.apply_style(label)
-        return label
+        view = LyricViewport()
+        view.label.get_style_context().add_class("music-lyric-line")
+        self.apply_style(view)
+        self.apply_style(view.get_child())
+        self.apply_style(view.label)
+        return view
 
     def fit_line(self):
-        width, _ = self.line.create_pango_layout(self.line.get_text()).get_pixel_size()
+        width, _ = self.line.label.get_layout().get_pixel_size()
         self.lyric_stack.set_size_request(min(width + 2, self.line_width_limit), -1)
 
     def clip_panel_input(self, *_):
@@ -685,7 +746,8 @@ class DesktopLyrics(Gtk.Window):
         if highlight != self.highlight_frame:
             self.highlight_frame = highlight
             attrs = word_attributes(words, levels, self.base_color, self.highlight_color) if words else None
-            self.line.set_attributes(attrs)
+            self.line.label.set_attributes(attrs)
+            self.line.follow(words, levels)
 
     def tick(self):
         if not self.advancing or not self.get_visible() or not self.lines:

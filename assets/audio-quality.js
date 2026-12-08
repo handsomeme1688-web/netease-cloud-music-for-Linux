@@ -61,6 +61,7 @@
     const fields = {standard: 'l', higher: 'm', exhigh: 'h', lossless: 'sq', hires: 'hr',
         jyeffect: 'je', jymaster: 'jm', sky: 'sk', vivid: 'vi'};
     let tool, store, playerUrl, musicDetail, songQualities, pending, deferred, panel, list, footer, anchor, loading;
+    let playback, bindingPlayback;
     let progressChannel, lyricProgress;
     const streamOwners = new WeakMap();
     let control, detailControl, settingRow, settingStatus;
@@ -75,6 +76,20 @@
         const position = Number(currentHowl()?.seek());
         return Number.isFinite(position) ? Math.max(0, position) : 0;
     };
+    function lyricControls(state) {
+        const toggle = Boolean(resourceId(state));
+        const radio = state.playing.playingMode === 'playFm';
+        const queued = Boolean(state.playingList?.curPlayingList?.length);
+        return {playing: state.playing.playingState === 2, toggle,
+            previoustrack: radio ? toggle && state.fmPlaying?.currentIndex > 0 : queued,
+            nexttrack: radio ? toggle : queued};
+    }
+    const lyricActions = new Map([['toggle', 'play_pause'], ['previoustrack', 'playprev'], ['nexttrack', 'playnext']]);
+    Object.defineProperty(window, '__musicLyricControl', {value: action => {
+        const type = lyricActions.get(action);
+        if (type && store && lyricControls(store.getState())[action])
+            store.dispatch({type: 'setting/handleDesktopLyricAction', payload: {type}});
+    }});
     Object.defineProperty(window, '__musicLyricPlayback', {value: () => {
         if (!store) return null;
         const state = store.getState(), playing = state.playing;
@@ -87,7 +102,9 @@
         const position = owner && howl._state === 'loaded' ? currentPosition() :
             matches ? lyricProgress.current : undefined;
         return {id, kind: playing.resourceType, title: id ? (playing.curPlaying?.track?.name || playing.resourceTrackName || '') : '',
-            stream: owner ? window.__musicStreamingId?.() : '', position, advancing: playing.playingState === 2};
+            stream: owner ? window.__musicStreamingId?.() : '',
+            position: typeof position === 'string' && position.trim() ? Number(position) : position,
+            advancing: playing.playingState === 2, controls: lyricControls(state)};
     }});
     Object.defineProperty(window, '__musicStreamType', {value: url => sourceTypes.get(sourceKey(url))});
     Object.defineProperty(window, '__musicStreamStartPosition', {value: url =>
@@ -98,6 +115,16 @@
         return find(state.host.isAnonymous ? quantity.listenAnon : quantity.listenReg) || find(quantity.listen);
     };
     const pauseAction = () => store.dispatch({type: 'playing/pause', payload: {}});
+    Object.defineProperty(window, '__musicBindTrackPlayback', {value: (howl, source) => {
+        const request = bindingPlayback;
+        if (!request || request.source !== sourceKey(source)) return;
+        request.howl = howl;
+        const play = howl.play;
+        howl.play = function () {
+            if (request === playback && !request.paused) return play.apply(this, arguments);
+            return null;
+        };
+    }});
     const remember = (state, choice) => store.dispatch({type: 'setting/updateQuantity', payload: {
         listen: choice.value, [state.host.isAnonymous ? 'listenAnon' : 'listenReg']: choice.value}});
     const emit = text => { notice = text; sync(); };
@@ -234,6 +261,40 @@
         }
         pending = null;
     }
+    function patchPlayback(audio) {
+        const play = audio.play, pause = audio.pause, resume = audio.resumePlay;
+        if (![play, pause, resume].every(method => typeof method === 'function')) return;
+        audio.play = function (info) {
+            const state = (store || tool?.app?._store)?.getState();
+            const request = playback = {id: String(info.songId), source: sourceKey(info.musicurl),
+                resource: state ? resourceId(state) : '', paused: state?.playing.playingState === 1};
+            bindingPlayback = request;
+            try {
+                return Promise.resolve(play.apply(this, arguments)).then(result => {
+                    // The site publishes Playing when its load promise resolves.
+                    request.restorePause = request.howl && request.paused;
+                    return result;
+                });
+            } finally {
+                bindingPlayback = null;
+            }
+        };
+        audio.pause = function (info) {
+            const howl = playback?.howl;
+            if (!howl) return pause.apply(this, arguments);
+            playback.paused = true;
+            // A queued pause on an unstarted Web Audio track would stop its first explicit resume.
+            if (howl._state === 'loading' && howl._webAudio) return Promise.resolve(true);
+            return pause.call(this, {...info, playId: playback.id});
+        };
+        audio.resumePlay = function (info) {
+            if (!playback?.howl || !playback.paused) return resume.apply(this, arguments);
+            playback.paused = playback.restorePause = false;
+            // A pending load already has a callback that will start playback.
+            if (playback.howl._state === 'loading') return Promise.resolve(true);
+            return resume.call(this, {...info, playId: playback.id});
+        };
+    }
     function patchExports(module, source, overrides) {
         const exports = module.exports;
         if (isProgressModule(source) && exports !== progressChannel &&
@@ -245,6 +306,7 @@
         if (source.includes('getCacheProgressPercent()') && exports.AudioPlayer &&
             typeof exports.AudioPlayer.preLoad === 'function') {
             const audio = exports.AudioPlayer, original = audio.preLoad;
+            patchPlayback(audio);
             audio.preLoad = function (info) {
                 if (info && window.__musicFetchNativeAudio) preloadNext(info);
                 return original.apply(this, arguments);
@@ -541,6 +603,14 @@
         window.__musicDesktopLyrics?.refresh();
         const state = store.getState(), playing = state.playing, id = trackId(state);
         const resource = resourceId(state);
+        if (playback?.restorePause && resource === playback.resource &&
+            String(playing.playId) === playback.id && playing.playingState === 2) {
+            const request = playback;
+            request.restorePause = false;
+            Promise.resolve().then(() => {
+                if (request === playback && request.paused && resourceId(store.getState()) === resource) pauseAction();
+            });
+        }
         const oldSeek = lastTrack && resource && lastTrack !== resource && playing.loadingSeekDuration;
         if (lastTrack !== resource) {
             lastTrack = resource;

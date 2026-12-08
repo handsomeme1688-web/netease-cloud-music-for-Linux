@@ -92,7 +92,24 @@ const factories={
  consumer:function(module,exports,require){exports.api=require('api');},
  meta:function(module,exports){exports.b={4999:{serverUsedId:"jymaster"},5999:{serverUsedId:"sky"}};exports.d=track=>track.available;},
  maps:function(module,exports){exports.q=new Map([[5999e3,"sky"],[4999e3,"jymaster"]]);exports.p=new Map([['jymaster',4999000]]);exports.b={4999:'jymaster',5999:"sky"};},
- bridge:function(module,exports){exports.AudioPlayer={getCacheProgressPercent(){return 1;},preLoad(){return this.getCacheProgressPercent();}};},
+ bridge:function(module,exports){
+  let howl, playId;
+  exports.AudioPlayer={getCacheProgressPercent(){return 1;},preLoad(){return this.getCacheProgressPercent();},
+   play(info){
+    const id=String(info.songId);
+    howl?.unload();
+    return new Promise(resolve=>{
+     howl=new window.Howl({src:[info.musicurl],preload:false,onload:()=>{
+      if(id===playId)howl.play();
+      resolve({playId:id});
+     }});
+     howl.load();playId=id;
+    });
+   },
+   pause({playId:id}){if(id===playId)howl.pause();},
+   resumePlay({playId:id}){if(id===playId)howl.play();}
+  };
+ },
  progress:function(module,exports){
   const subject=value=>{
    const listeners=[];
@@ -164,7 +181,7 @@ const respond=(index,text)=>lyricRequests[index].resolve({ok:true,
     json:async()=>({code:200,lrc:{lyric:text}})});
 const progress=requireModule('progress').d;
 delete progress.getValue;
-progress.next({playId:'123|play|token',current:41.5});
+progress.next({playId:'123|play|token',current:'41.50'});
 let updates=0;
 store.subscribe(()=>updates++);
 ''')
@@ -181,8 +198,42 @@ store.subscribe(()=>updates++);
         self.snapshot('window.__musicDesktopLyrics.setVisible(false);state.playing.resourceTrackId=789;store.notify();')
         self.assertEqual(self.evaluate("lyricRequests.length").to_int32(), 2)
         self.snapshot('state.playing.resourceTrackId=null;window.__musicDesktopLyrics.setVisible(true);')
-        self.assertEqual(self.evaluate("lyricMessages.slice(-1)[0].event").to_string(), "track")
-        self.assertEqual(self.evaluate("lyricMessages.slice(-1)[0].id").to_string(), "")
+        self.assertEqual(self.evaluate("lyricMessages.filter(m=>m.event==='track').slice(-1)[0].id").to_string(), "")
+
+    def test_desktop_controls_can_start_restored_queue_without_audio(self):
+        self.evaluate('''
+const lyricMessages=[];
+window.webkit={messageHandlers:{desktopLyrics:{postMessage:value=>lyricMessages.push(JSON.parse(value))}}};
+const fetch=async()=>({ok:true,json:async()=>({code:200})});
+window.__musicNativeHowl=()=>null;
+Object.assign(state.playing,{resourceTrackId:0,playId:'',playingState:0,curPlaying:null});
+const controls=()=>lyricMessages.filter(message=>message.event==='controls').slice(-1)[0];
+''')
+        self.evaluate((Path(__file__).resolve().parents[1] / 'assets/desktop-lyrics.js').read_text())
+        self.snapshot('window.__musicDesktopLyrics.setVisible(true); window.__musicDesktopLyrics.control("toggle");')
+        self.assertTrue(self.evaluate("controls()?.toggle === false && controls()?.nexttrack === false").to_boolean())
+        self.snapshot('''
+Object.assign(state.playing,{resourceTrackId:123,curPlaying:{resourceId:'123'}});
+state.playingList={curPlayingList:[{resourceId:'123'},{resourceId:'456'}]};
+store.notify();
+''')
+        self.assertTrue(self.evaluate("controls().toggle && controls().previoustrack && controls().nexttrack && !controls().playing").to_boolean())
+        self.snapshot('''
+for(const action of ['previoustrack','toggle','nexttrack']) window.__musicDesktopLyrics.control(action);
+state.playing.playingState=2;
+store.notify();
+''')
+        self.assertTrue(self.evaluate("controls().playing").to_boolean())
+        dispatched = json.loads(self.evaluate("JSON.stringify(actions.filter(a=>a.type==='setting/handleDesktopLyricAction').map(a=>a.payload.type))").to_string())
+        self.assertEqual(dispatched, ['playprev', 'play_pause', 'playnext'])
+        self.snapshot('''
+window.__musicDesktopLyrics.setVisible(false);
+window.__musicDesktopLyrics.control('toggle');
+state.playing.playingState=1;
+window.__musicDesktopLyrics.setVisible(true);
+''')
+        self.assertFalse(self.evaluate("controls().playing").to_boolean())
+        self.assertEqual(self.evaluate("actions.filter(a=>a.type==='setting/handleDesktopLyricAction').length").to_int32(), 3)
 
     def test_settings_show_nine_choices_and_playback_buttons_share_one_menu(self):
         result = self.snapshot('window.qualityTest.place();window.qualityTest.place();')
@@ -391,6 +442,58 @@ send(nextId,'tick',2.1,true);
         self.assertTrue(self.evaluate("requireModule('consumer').api.Of===requireModule('api').Of").to_boolean())
         result = self.snapshot("requireModule('consumer').api.Of({ids:['123'],level:'jymaster',encodeType:'mp3'});")
         self.assertEqual(result['requests'][0]['encodeType'], 'flac')
+
+    def setup_audio_transport(self):
+        self.evaluate(r'''
+const streamMessages=[];
+window.webkit={messageHandlers:{streamPlayer:{postMessage:value=>streamMessages.push(JSON.parse(value))}}};
+class XMLHttpRequest{open(){} send(){}}
+class URL{constructor(source){const uri=/^(https?):\/\/([^/]+)/.exec(source);this.protocol=uri[1]+':';this.hostname=uri[2];}}
+''')
+        for name in ('native-streaming.js', 'web-audio-playback.js'):
+            self.evaluate((Path(__file__).resolve().parents[1] / 'assets' / name).read_text())
+        self.evaluate('''
+function Howl(options){this.init(options);}
+window.Howl=Howl;
+const audio=requireModule('bridge').AudioPlayer;
+const begin=()=>audio.play({songId:123,musicurl:'https://m10.music.126.net/song.mp3'}).then(result=>{
+ Object.assign(state.playing,result,{playingState:2,isLoadingFirst:false});store.notify();
+});
+const pause=()=>{state.playing.playingState=1;store.notify();audio.pause({playId:state.playing.playId});};
+const resume=()=>{state.playing.playingState=2;store.notify();audio.resumePlay({playId:state.playing.playId});};
+const loaded=()=>window.__musicStreamEvent(window.__musicStreamingId(),'load',{
+ position:0,duration:120,bytes:10,total:20,playing:false,buffering:false
+});
+const playCount=()=>streamMessages.filter(message=>message.event==='play').length;
+''')
+
+    def test_footer_pause_blocks_a_late_start_with_an_old_play_id(self):
+        self.setup_audio_transport()
+        self.snapshot("state.playing.playId='older';begin();pause();loaded();")
+        self.assertEqual(self.evaluate('playCount()').to_int32(), 0)
+        self.assertEqual(self.evaluate('state.playing.playingState').to_int32(), 1)
+        self.assertTrue(self.evaluate("streamMessages.some(message=>message.event==='pause' && message.id===window.__musicStreamingId())").to_boolean())
+        self.snapshot('resume();')
+        self.assertEqual(self.evaluate('playCount()').to_int32(), 1)
+        self.assertEqual(self.evaluate('state.playing.playingState').to_int32(), 2)
+
+    def test_resume_during_load_permits_one_start(self):
+        self.setup_audio_transport()
+        self.snapshot("state.playing.playId='older';begin();pause();resume();loaded();")
+        self.assertEqual(self.evaluate('playCount()').to_int32(), 1)
+        self.assertEqual(self.evaluate('state.playing.playingState').to_int32(), 2)
+
+    def test_switch_after_pause_only_starts_the_new_song(self):
+        self.setup_audio_transport()
+        self.snapshot('''
+begin();pause();
+const previous=window.__musicStreamingActive(), previousId=window.__musicStreamingId();
+Object.assign(state.playing,{resourceTrackId:456,playingState:2});store.notify();
+audio.play({songId:456,musicurl:'https://m10.music.126.net/next.mp3'});
+previous.play();loaded();
+''')
+        self.assertEqual(self.evaluate('playCount()').to_int32(), 1)
+        self.assertTrue(self.evaluate("streamMessages.find(message=>message.event==='play').id!==previousId").to_boolean())
 
     def test_preload_is_reused_after_the_server_refreshes_the_audio_url(self):
         self.snapshot('''
