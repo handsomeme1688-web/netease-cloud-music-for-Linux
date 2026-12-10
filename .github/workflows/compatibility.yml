@@ -107,5 +107,6 @@ jobs:
           gst-inspect-1.0 alsasink >/dev/null
           gst-inspect-1.0 avdec_aac >/dev/null
           desktop-file-validate /usr/share/applications/netease-cloud-music.desktop
+          grep -Fx 'Exec=/usr/bin/netease-cloud-music' /usr/share/applications/netease-cloud-music.desktop
       - name: Run compatibility regression tests
         run: python3 -m unittest discover -s tests -v

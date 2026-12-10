@@ -65,7 +65,8 @@ def exec_quote(value):
     return '"' + value + '"'
 
 desktop_text = template.read_text(encoding="utf-8")
-desktop_text = desktop_text.replace("Exec=netease-cloud-music", "Exec=" + exec_quote(str(launcher)))
+desktop_text = desktop_text.replace("Exec=/usr/bin/netease-cloud-music\n",
+                                    "Exec=" + exec_quote(str(launcher)) + "\n")
 desktop_file = desktop_dir / "netease-cloud-music.desktop"
 desktop_file.write_text(desktop_text, encoding="utf-8")
 desktop_file.chmod(0o644)

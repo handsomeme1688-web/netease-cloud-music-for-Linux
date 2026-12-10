@@ -55,6 +55,12 @@ sudo apt install ./netease-cloud-music-webkit_1.3.4_all.deb
 
 APT 自动安装依赖。安装后在应用菜单中打开“网易云音乐”，点击右上角“登录”扫码。账号、曲库和会员权限由官方网页提供。
 
+#### KDE 应用菜单中找不到入口
+
+APT 和 `.deb` 安装的入口在 `/usr/share/applications/netease-cloud-music.desktop`。如果文件缺失，用原来的来源重装软件包。已配置项目软件源时运行 `sudo apt install --reinstall netease-cloud-music-webkit`，用本地安装包时在上面的安装命令加上 `--reinstall`。
+
+如果文件存在，在 Plasma 6 的桌面终端运行 `kbuildsycoca6 --noincremental` 刷新应用菜单，再搜索“网易云音乐”。
+
 ### 从源码安装
 
 在源码目录运行：
