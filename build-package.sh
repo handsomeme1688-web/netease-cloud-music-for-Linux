@@ -4,10 +4,10 @@ umask 022
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 output_dir=${1:-"$source_dir/dist"}
-version=1.3.4
+version=1.4.0
 package_name=netease-cloud-music-webkit
 
-for command in dpkg-deb tar gzip install python3 mkdir mktemp cp du cut; do
+for command in dpkg-deb tar gzip install python3 mkdir mktemp cp chmod du cut; do
   if ! command -v "$command" >/dev/null 2>&1; then
     printf '缺少构建工具：%s\n' "$command" >&2
     exit 1
@@ -38,6 +38,7 @@ install -m 0644 "$source_dir/quality_service.py" "$stage/usr/share/netease-cloud
 install -m 0644 "$source_dir/stream_player.py" "$stage/usr/share/netease-cloud-music/stream_player.py"
 install -m 0644 "$source_dir/desktop_lyrics.py" "$stage/usr/share/netease-cloud-music/desktop_lyrics.py"
 install -m 0644 "$source_dir/music_downloads.py" "$stage/usr/share/netease-cloud-music/music_downloads.py"
+install -m 0644 "$source_dir/cloud_uploads.py" "$stage/usr/share/netease-cloud-music/cloud_uploads.py"
 install -m 0644 "$source_dir/assets/"*.svg "$stage/usr/share/netease-cloud-music/assets/"
 install -m 0644 "$source_dir/assets/"*.js "$stage/usr/share/netease-cloud-music/assets/"
 install -m 0644 "$source_dir/assets/netease-cloud-music.svg" "$stage/usr/share/icons/hicolor/scalable/apps/netease-cloud-music.svg"
@@ -51,13 +52,14 @@ dpkg-deb -Zgzip --root-owner-group --build "$stage" "$deb_path"
 
 archive_root="$build_dir/netease-cloud-music-$version"
 install -d "$archive_root"
-cp -R -- "$source_dir/app.py" "$source_dir/media_service.py" "$source_dir/audio_buffer.py" "$source_dir/audio_cache.py" "$source_dir/quality_service.py" "$source_dir/stream_player.py" "$source_dir/desktop_lyrics.py" "$source_dir/music_downloads.py" "$source_dir/assets" "$source_dir/packaging" \
+cp -R -- "$source_dir/app.py" "$source_dir/media_service.py" "$source_dir/audio_buffer.py" "$source_dir/audio_cache.py" "$source_dir/quality_service.py" "$source_dir/stream_player.py" "$source_dir/desktop_lyrics.py" "$source_dir/music_downloads.py" "$source_dir/cloud_uploads.py" "$source_dir/assets" "$source_dir/packaging" \
   "$source_dir/build-package.sh" "$source_dir/install.sh" "$source_dir/install-dependencies.sh" \
   "$source_dir/uninstall.sh" "$source_dir/README.md" "$source_dir/.gitignore" "$archive_root/"
 install -d "$archive_root/tests"
 install -m 0644 "$source_dir/tests/"*.py "$archive_root/tests/"
 install -d "$archive_root/.github/workflows"
 install -m 0644 "$source_dir/.github/workflows/compatibility.yml" "$archive_root/.github/workflows/compatibility.yml"
+chmod -R a+rX "$archive_root"
 tar -C "$build_dir" --owner=0 --group=0 -czf \
   "$output_dir/netease-cloud-music-${version}-source.tar.gz" "netease-cloud-music-$version"
 printf '已生成安装包：%s\n已生成源码包：%s\n' \

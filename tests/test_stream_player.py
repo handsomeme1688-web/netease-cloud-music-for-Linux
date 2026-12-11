@@ -11,7 +11,7 @@ from stream_player import GLib, Gst, StreamPlayer
 
 
 class StreamPlayerTests(unittest.TestCase):
-    def check_transition(self, mode, prepare, expected_mix, manual=False):
+    def check_transition(self, mode, prepare, expected_mix, manual=None):
         loop = GLib.MainLoop()
         observed = {}
         source = 'https://m10.music.126.net/first.wav'
@@ -40,9 +40,10 @@ class StreamPlayerTests(unittest.TestCase):
         def switch(mix):
             if mix:
                 send('first', 'mix')
-            elif manual:
+            elif manual == 'next':
+                send('first', 'switch')
                 send('first', 'stop')
-            send('first', 'unload')
+            send('first', 'unload', value=True if manual == 'select' else None)
             send('second', 'load', url=next_source)
             send('second', 'play')
             return False
@@ -78,8 +79,18 @@ class StreamPlayerTests(unittest.TestCase):
 
             def download(_identifier, _source, callback):
                 size = path.stat().st_size
-                callback('source', {'url': path.as_uri()})
-                callback('complete', {'bytes': size})
+                def deliver():
+                    callback('source', {'url': path.as_uri()})
+                    callback('head', {'bytes': size})
+                    if manual and _source == source:
+                        callback('progress', {'bytes': size // 2})
+                    else:
+                        callback('complete', {'bytes': size})
+                    return False
+                if manual and _source == next_source:
+                    GLib.timeout_add(900, deliver)
+                else:
+                    deliver()
 
             cache.request.side_effect = download
             player = StreamPlayer(cache, received, sink, {'mode': mode, 'seconds': 1})
@@ -107,7 +118,7 @@ class StreamPlayerTests(unittest.TestCase):
             first, second = ([(start, end) for _, sample, start, end in channel if sample > 10]
                              for channel in output)
             self.assertGreater(min(first[-1][1], second[-1][1]) - max(first[0][0], second[0][0]), .40)
-        else:
+        elif not manual:
             self.assertEqual(observed['advance'][0], 'end')
             self.assertGreater(observed['advance'][1], 2.85)
             if mode == 'fade':
@@ -115,6 +126,12 @@ class StreamPlayerTests(unittest.TestCase):
             else:
                 self.assertEqual(observed['out'], 1)
             self.assertNotIn('overlap', observed)
+        else:
+            self.assertEqual(observed['advance'][0], 'manual')
+            self.assertNotIn('overlap', observed)
+            outgoing, incoming = output
+            self.assertTrue(any(sample < 300 for position, sample, *_ in outgoing if position > 1.5))
+            self.assertGreaterEqual(incoming[0][2], outgoing[-1][2])
         if mode == 'fade':
             early = [sample for position, sample, *_ in output[0] if .15 < position < .6]
             steady = [sample for position, sample, *_ in output[0] if 1.2 < position < 1.8]
@@ -132,8 +149,14 @@ class StreamPlayerTests(unittest.TestCase):
     def test_mix_waits_for_natural_end_when_next_song_is_unavailable(self):
         self.check_transition('mix', False, False)
 
-    def test_manual_next_can_mix_two_ready_songs(self):
-        self.check_transition('mix', False, True, manual=True)
+    def test_manual_next_overlaps_a_partially_downloaded_track(self):
+        self.check_transition('mix', False, True, manual='next')
+
+    def test_selecting_another_song_can_mix_without_a_stop_event(self):
+        self.check_transition('mix', False, True, manual='select')
+
+    def test_manual_next_fades_out_then_fades_in(self):
+        self.check_transition('fade', False, False, manual='next')
 
     def test_skip_during_an_unbuffered_seek_starts_next_song_at_zero(self):
         file = io.BytesIO()
@@ -171,7 +194,7 @@ class StreamPlayerTests(unittest.TestCase):
             elif identifier == 'old' and state['position'] > .25 and 'waiting' not in observed:
                 observed['gain_while_downloading'] = player.track['gain']
                 command('old', 'seek', 9)
-                observed['waiting'] = player.track['seek_next']
+                observed['waiting'] = player.track['seek_next'] or player.track['seeking']
                 GLib.idle_add(skip)
             elif identifier == 'new' and event == 'load':
                 observed['start'] = state['position']
@@ -193,7 +216,8 @@ class StreamPlayerTests(unittest.TestCase):
         timeout.attach()
         try:
             load('old', prefix)
-            loop.run()
+            with patch('audio_cache.open_audio_range', side_effect=ValueError('Fixture is incomplete')):
+                loop.run()
         finally:
             timeout.destroy()
             player.close()
@@ -214,7 +238,10 @@ class StreamPlayerTests(unittest.TestCase):
     def test_quality_switch_starts_at_resume_position_during_download(self):
         self.check_stream_seek(24, 15, 11, finish_download=False, start=8)
 
-    def check_stream_seek(self, duration, buffered, target, finish_download, start=0):
+    def test_remote_audio_can_seek_past_the_downloaded_prefix(self):
+        self.check_stream_seek(220, 4, 160, finish_download=False, remote_seek=True)
+
+    def check_stream_seek(self, duration, buffered, target, finish_download, start=0, remote_seek=False):
         Gst.init(None)
         sink = Gst.ElementFactory.make('fakesink')
         sink.set_property('sync', True)
@@ -226,6 +253,13 @@ class StreamPlayerTests(unittest.TestCase):
         prefix = 44 + 2 * 16000 * buffered
         loop = GLib.MainLoop()
         observed = {}
+        ranges = []
+
+        def fetch_range(_uri, first, last, size):
+            if not remote_seek:
+                raise ValueError('Only the cached prefix is available')
+            ranges.append((first, size))
+            return io.BytesIO(audio[first:last + 1])
 
         def send(event, **args):
             player.command(dict(id='test', event=event, **args))
@@ -266,7 +300,8 @@ class StreamPlayerTests(unittest.TestCase):
             send('play')
             cache.receive('stream-test', 'head', {'bytes': len(audio), 'mime': 'audio/wav'})
             cache.receive('stream-test', 'chunk', {'data': audio[:prefix]})
-            loop.run()
+            with patch('audio_cache.open_audio_range', side_effect=fetch_range):
+                loop.run()
             self.assertNotIn('error', observed)
             self.assertAlmostEqual(observed['first_play'], start, delta=.25)
             self.assertEqual(observed.get('early'), prefix)
@@ -274,6 +309,8 @@ class StreamPlayerTests(unittest.TestCase):
             self.assertAlmostEqual(observed['seek'][0], target, delta=.25)
             self.assertFalse(observed['seek'][1])
             self.assertEqual(observed.get('resumed'), len(audio) if finish_download else prefix)
+            if remote_seek:
+                self.assertTrue(any(first > prefix and size == len(audio) for first, size in ranges))
         finally:
             timer.destroy()
             player.close()

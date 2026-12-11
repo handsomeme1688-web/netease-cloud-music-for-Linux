@@ -3,10 +3,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import app
-from audio_buffer import AudioBuffer, MAX_DOWNLOAD_BYTES, audio_uri, delivery_script
+from audio_buffer import AudioBuffer, MAX_DOWNLOAD_BYTES, audio_uri, delivery_script, open_audio_range
 from gi.repository import GLib
 
 
@@ -110,6 +110,22 @@ class AudioBufferTests(unittest.TestCase):
         stream.read_bytes_finish.return_value = GLib.Bytes.new(b'data')
         self.buffer.received(stream, object(), job)
         self.send.assert_not_called()
+
+    def test_range_requires_exact_partial_response(self):
+        with patch('audio_buffer.build_opener') as opener:
+            resource = opener.return_value.open
+            first = 'https://m10.music.126.net/cloud.flac'
+            for status, content_range in [(206, 'bytes 10-12/20'), (206, 'bytes 11-13/20'),
+                                           (206, 'bytes 10-12/30'), (200, None)]:
+                response = MagicMock(status=status, headers={'Content-Range': content_range})
+                resource.return_value = response
+                if status == 206 and content_range == 'bytes 10-12/20':
+                    self.assertIs(open_audio_range(first, 10, 12, 20), response)
+                    self.assertEqual(resource.call_args.args[0].get_header('Range'), 'bytes=10-12')
+                else:
+                    with self.assertRaises(ValueError):
+                        open_audio_range(first, 10, 12, 20)
+                    response.close.assert_called_once()
 
     def test_chunks_are_delivered_with_backpressure(self):
         job = self.job(declared=3)

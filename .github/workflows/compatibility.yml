@@ -97,15 +97,20 @@ jobs:
           python3 - <<'PY'
           import gi
           gi.require_version("GdkPixbuf", "2.0")
-          from gi.repository import GdkPixbuf
-          icon = GdkPixbuf.Pixbuf.new_from_file("/usr/share/netease-cloud-music/assets/netease-cloud-music.svg")
+          from gi.repository import GdkPixbuf, Gio
+          launcher = Gio.DesktopAppInfo.new("netease-cloud-music.desktop")
+          assert launcher is not None and launcher.should_show(), "Desktop menu entry is missing or hidden"
+          assert launcher.get_executable() == "/usr/bin/netease-cloud-music"
+          assert launcher.get_icon().to_string() == "netease-cloud-music"
+          icon = GdkPixbuf.Pixbuf.new_from_file("/usr/share/icons/hicolor/scalable/apps/netease-cloud-music.svg")
           assert icon.get_width() > 0 and icon.get_height() > 0
-          print("SVG icon loader: OK")
+          print("Desktop menu entry and SVG icon loader: OK")
           PY
           gst-inspect-1.0 autoaudiosink >/dev/null
           gst-inspect-1.0 pulsesink >/dev/null
           gst-inspect-1.0 alsasink >/dev/null
           gst-inspect-1.0 avdec_aac >/dev/null
           desktop-file-validate /usr/share/applications/netease-cloud-music.desktop
+          grep -Fx 'Exec=/usr/bin/netease-cloud-music' /usr/share/applications/netease-cloud-music.desktop
       - name: Run compatibility regression tests
         run: python3 -m unittest discover -s tests -v

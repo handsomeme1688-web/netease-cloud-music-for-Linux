@@ -37,6 +37,7 @@ install -m 0644 "$source_dir/quality_service.py" "$app_dir/quality_service.py"
 install -m 0644 "$source_dir/stream_player.py" "$app_dir/stream_player.py"
 install -m 0644 "$source_dir/desktop_lyrics.py" "$app_dir/desktop_lyrics.py"
 install -m 0644 "$source_dir/music_downloads.py" "$app_dir/music_downloads.py"
+install -m 0644 "$source_dir/cloud_uploads.py" "$app_dir/cloud_uploads.py"
 install -m 0644 "$source_dir/assets/"*.svg "$app_dir/assets/"
 install -m 0644 "$source_dir/assets/"*.js "$app_dir/assets/"
 install -m 0644 "$source_dir/assets/netease-cloud-music.svg" "$icon_dir/netease-cloud-music.svg"
@@ -65,7 +66,8 @@ def exec_quote(value):
     return '"' + value + '"'
 
 desktop_text = template.read_text(encoding="utf-8")
-desktop_text = desktop_text.replace("Exec=netease-cloud-music", "Exec=" + exec_quote(str(launcher)))
+desktop_text = desktop_text.replace("Exec=/usr/bin/netease-cloud-music\n",
+                                    "Exec=/usr/bin/python3 " + exec_quote(str(app_dir / "app.py")) + "\n")
 desktop_file = desktop_dir / "netease-cloud-music.desktop"
 desktop_file.write_text(desktop_text, encoding="utf-8")
 desktop_file.chmod(0o644)

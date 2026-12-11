@@ -11,11 +11,13 @@
                 const props = fiber.memoizedProps || {};
                 const data = props.data;
                 const kind = data?.resourceType;
-                if (['track', 'playlist'].includes(kind) && (!wanted || kind === wanted) && validId(data.resource?.id))
-                    return {kind, id: String(data.resource.id)};
+                if (['track', 'playlist', 'cloudTrack'].includes(kind) &&
+                    (!wanted || kind === wanted || wanted === 'track' && kind === 'cloudTrack') && validId(data.resource?.id))
+                    return {kind: kind === 'cloudTrack' ? 'cloud' : kind, id: String(data.resource.id),
+                        title: data.resource.name || undefined};
                 const song = props.track || props.song || props.rowData;
                 if (wanted !== 'playlist' && validId(song?.id) && (song.ar || song.artists || song.privilege))
-                    return {kind: 'track', id: String(song.id)};
+                    return {kind: 'track', id: String(song.id), title: song.name || undefined};
             }
         }
         return null;
@@ -42,8 +44,10 @@
         const play = rowPlay(button);
         const current = button.classList.contains('ncm-download-current');
         const track = current ? window.__musicLyricPlayback?.() : play && resourceAt(play, 'track');
-        if (validId(track?.id) && (!track.kind || track.kind === 'track')) button.dataset.ncmDownload = 'track:' + track.id;
-        else delete button.dataset.ncmDownload;
+        if (validId(track?.id) && (!track.kind || ['track', 'cloud'].includes(track.kind))) {
+            button.dataset.ncmDownload = (track.cloud || track.kind === 'cloud' ? 'cloud:' : 'track:') + track.id;
+            button.dataset.ncmDownloadTitle = track.title || '';
+        } else delete button.dataset.ncmDownload;
     }, true);
 
     function trackButtons() {
@@ -64,7 +68,7 @@
                 button.appendChild(document.createElement('span'));
             }
             const track = resourceAt(rowPlay(favorite), 'track');
-            const action = track && 'track:' + track.id;
+            const action = track && track.kind + ':' + track.id;
             if (action && button.dataset.ncmDownload !== action) button.dataset.ncmDownload = action;
             if (!action) delete button.dataset.ncmDownload;
             if (favorite.previousElementSibling !== button) favorite.before(button);
@@ -91,6 +95,7 @@
             button.textContent = '下载整张歌单';
         }
         button.dataset.ncmDownload = 'playlist:' + playlist.id;
+        button.dataset.ncmDownloadTitle = playlist.title || '';
         if (playAll.nextElementSibling !== button) playAll.after(button);
     }
 

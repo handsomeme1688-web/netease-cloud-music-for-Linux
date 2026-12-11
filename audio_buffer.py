@@ -2,6 +2,7 @@
 import json
 import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import gi
 from gi.repository import Gio, GLib
@@ -9,6 +10,7 @@ from gi.repository import Gio, GLib
 MAX_DOWNLOAD_BYTES = 1024 ** 3
 # Keep native transfers bounded, including large lossless tracks.
 CHUNK_BYTES = 64 * 1024
+AUDIO_HEADERS = {'Referer': 'https://music.163.com/', 'User-Agent': 'NeteaseMusicDesktop/3.1.17.204416'}
 
 
 def audio_uri(value):
@@ -25,6 +27,27 @@ def audio_uri(value):
         return urlunsplit(('https', host, uri.path or '/', uri.query, ''))
     except ValueError:
         return None
+
+
+class AudioRedirect(HTTPRedirectHandler):
+    max_redirections = 5
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        uri = audio_uri(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, uri) if uri else None
+
+
+def open_audio_range(uri, start, end, size):
+    uri = audio_uri(uri)
+    if not uri:
+        raise ValueError('Invalid audio URL')
+    request = Request(uri, headers={**AUDIO_HEADERS, 'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'})
+    response = build_opener(ProxyHandler({}), AudioRedirect()).open(request, timeout=8)
+    if (response.status != 206 or response.headers.get('Content-Range') != f'bytes {start}-{end}/{size}'
+            or response.headers.get('Content-Encoding', 'identity') != 'identity'):
+        response.close()
+        raise ValueError('Invalid audio range')
+    return response
 
 
 class AudioBuffer:
@@ -89,8 +112,8 @@ class AudioBuffer:
             headers = message.get_request_headers()
         else:
             headers = message.request_headers
-        headers.replace('Referer', 'https://music.163.com/')
-        headers.replace('User-Agent', 'NeteaseMusicDesktop/3.1.17.204416')
+        for name, value in AUDIO_HEADERS.items():
+            headers.replace(name, value)
         job['message'] = message
         if self.api == '4.1':
             self.session.send_async(message, GLib.PRIORITY_DEFAULT, job['cancel'], self.opened, job)

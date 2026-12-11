@@ -3,7 +3,7 @@ set -euo pipefail
 
 purge=false
 if [[ $# -gt 1 ]] || [[ $# -eq 1 && $1 != --purge ]]; then
-  printf '用法：%s [--purge]\n默认保留登录数据；--purge 同时删除本应用的登录数据、缓存和窗口配置。\n' "$0" >&2
+  printf '用法：%s [--purge]\n默认保留用户数据；--purge 同时删除登录数据、默认缓存和设置。\n' "$0" >&2
   exit 2
 fi
 if [[ ${1:-} == --purge ]]; then
@@ -31,25 +31,31 @@ case ${XDG_BIN_HOME:-} in
 esac
 data_dir="$data_home/netease-cloud-music"
 app_dir="$data_dir/app"
+cache_dir="$cache_home/netease-cloud-music"
+config_dir="$config_home/netease-cloud-music"
 rm -f -- "$bin_home/netease-cloud-music" \
   "$data_home/applications/netease-cloud-music.desktop" \
   "$data_home/icons/hicolor/scalable/apps/netease-cloud-music.svg" \
-  "$app_dir/app.py" "$app_dir/assets/netease-cloud-music.svg" "$app_dir/uninstall.sh" \
-  "$app_dir/assets/netease-window-minimize-symbolic.svg" \
-  "$app_dir/assets/netease-window-maximize-symbolic.svg" \
-  "$app_dir/assets/netease-window-restore-symbolic.svg" \
-  "$app_dir/assets/netease-window-close-symbolic.svg"
-rmdir -- "$app_dir/assets" 2>/dev/null || true
+  "$app_dir/"{app,media_service,audio_buffer,audio_cache,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads}.py \
+  "$app_dir/assets/"*.{js,svg} "$app_dir/uninstall.sh"
+rm -rf -- "$app_dir/__pycache__"
+rmdir -- "$app_dir/assets" "$app_dir" 2>/dev/null || true
 if "$purge"; then
   rm -f -- "$data_dir/cookies.sqlite" "$data_dir/cookies.sqlite-shm" "$data_dir/cookies.sqlite-wal" \
-    "$config_home/netease-cloud-music/window.json" "$config_home/netease-cloud-music/window.tmp"
-  rm -rf -- "$data_dir/webkit" "$cache_home/netease-cloud-music/webkit"
-  rmdir -- "$config_home/netease-cloud-music" "$cache_home/netease-cloud-music" 2>/dev/null || true
-  printf '已卸载用户安装的网易云音乐，并删除本应用登录数据、缓存和窗口配置。\n'
+    "$cache_dir/playback.log" "$cache_dir/playback.log.1" \
+    "$config_dir/"{window,audio-cache,downloads,playback-transition,desktop-lyrics}.{json,tmp}
+  rm -rf -- "$data_dir/webkit" "$cache_dir/webkit"
+  if [[ -d "$cache_dir/audio" ]]; then
+    find "$cache_dir/audio" -maxdepth 1 -regextype posix-extended -type f \
+      \( -name '.track-*' -o -regex '.*/[0-9a-f]{32}-[0-9]+\.[a-z0-9]+' \) -delete
+    rmdir -- "$cache_dir/audio" 2>/dev/null || true
+  fi
+  rmdir -- "$config_dir" "$cache_dir" 2>/dev/null || true
+  printf '已卸载用户安装的网易云音乐，并删除登录数据、默认缓存和设置。\n'
 else
-  printf '已卸载用户安装的网易云音乐；登录数据、缓存和窗口配置已保留。\n'
+  printf '已卸载用户安装的网易云音乐，已保留用户数据。\n'
 fi
-rmdir -- "$app_dir" "$data_dir" 2>/dev/null || true
+rmdir -- "$data_dir" 2>/dev/null || true
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
 fi
