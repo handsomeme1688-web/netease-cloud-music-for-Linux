@@ -9,26 +9,36 @@
     const send = (event, data) => handler.postMessage(JSON.stringify({event, ...data}));
     const cached = new Map();
     let visible = false, queued = false, song = null, title = '', stream = '', controls = '';
-    let position, advancing, pending, poll;
+    let position, advancing, pending, poll, lyricSong = '';
 
-    async function load(id) {
-        if (cached.has(id)) {
-            send('lyrics', {id, ...cached.get(id)});
+    async function load(id, cloud) {
+        const key = (cloud ? 'cloud:' : '') + id;
+        if (cached.has(key)) {
+            send('lyrics', {id, ...cached.get(key)});
             return;
         }
         const request = pending = new AbortController();
         const timer = setTimeout(() => request.abort(), 12000);
         try {
-            const response = await fetch('/api/song/lyric/v1?id=' + id + '&lv=1&tv=1&yv=1&ytv=1',
-                {signal: request.signal});
-            if (!response.ok) throw new Error('Lyrics request failed');
-            const data = await response.json();
+            const lookup = cloud && window.__musicCloudLyrics?.(id, request.signal);
+            let data;
+            if (lookup) {
+                data = await lookup;
+            } else {
+                const response = await fetch('/api/song/lyric/v1?id=' + id + '&lv=1&tv=1&yv=1&ytv=1',
+                    {signal: request.signal});
+                if (!response.ok) throw new Error('Lyrics request failed');
+                data = await response.json();
+            }
             if (pending !== request) return;
-            if (data.code !== 200) throw new Error('Lyrics unavailable');
+            if (data?.code !== 200) {
+                if (cloud && data?.code === 400) { send('lyrics', {id}); return; }
+                throw new Error('Lyrics unavailable');
+            }
             const read = name => typeof data[name]?.lyric === 'string' ? data[name].lyric.slice(0, 180000) : '';
             const result = {lrc: read('lrc'), yrc: read('yrc'), translation: read('tlyric'),
                 wordTranslation: read('ytlrc')};
-            cached.set(id, result);
+            cached.set(key, result);
             if (cached.size > 8) cached.delete(cached.keys().next().value);
             send('lyrics', {id, ...result});
         } catch (_) {
@@ -43,6 +53,8 @@
         if (!visible) return;
         const current = window.__musicLyricPlayback?.();
         const id = /^[1-9]\d{0,12}$/.test(current?.id || '') ? current.id : '';
+        const cloud = Boolean(current?.cloud);
+        const lyricKey = (cloud ? 'cloud:' : '') + id;
         const nextTitle = String(current?.title || '').slice(0, 220);
         const nextStream = current?.stream || '';
         const changed = id !== song;
@@ -57,11 +69,12 @@
             controls = nextControls;
             send('controls', current?.controls);
         }
-        if (changed) {
+        if (changed || lyricKey !== lyricSong) {
+            lyricSong = lyricKey;
             const old = pending;
             pending = null;
             old?.abort();
-            if (id) load(id);
+            if (id) load(id, cloud);
         }
         if (id && !stream && Number.isFinite(current?.position) &&
             (current.position !== position || Boolean(current.advancing) !== advancing)) {
@@ -89,6 +102,7 @@
         } else {
             clearInterval(poll);
             song = null;
+            lyricSong = '';
             title = stream = controls = '';
             const old = pending;
             pending = null;

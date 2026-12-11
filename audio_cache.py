@@ -10,9 +10,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from gi.repository import Gio
-from audio_buffer import AudioBuffer, MAX_DOWNLOAD_BYTES, audio_uri
+from audio_buffer import AudioBuffer, CHUNK_BYTES, MAX_DOWNLOAD_BYTES, audio_uri, open_audio_range
 
 
 MAX_MEMORY_BYTES = 192 * 1024 * 1024
@@ -52,6 +53,7 @@ class AudioCache:
                 pass
         self.lock = threading.RLock()
         self.updated = threading.Condition(self.lock)
+        self.range_slots = threading.BoundedSemaphore(2)
         self.prefix = '/' + secrets.token_urlsafe(24) + '/'
         cache = self
 
@@ -143,9 +145,10 @@ class AudioCache:
             uri = audio_uri(track.get('url'))
             self.sources.pop(uri, None)
             digest, size, kind = (track.get(name) for name in ('md5', 'size', 'type'))
+            kind = kind.lower() if isinstance(kind, str) else None
             if (uri and track.get('code') == 200 and not track.get('freeTrialInfo') and
                     isinstance(digest, str) and re.fullmatch(r'[a-fA-F0-9]{32}', digest) and
-                    type(size) is int and 0 < size <= MAX_DOWNLOAD_BYTES and isinstance(kind, str) and kind in MIME_TYPES):
+                    type(size) is int and 0 < size <= MAX_DOWNLOAD_BYTES and kind in MIME_TYPES):
                 self.sources[uri] = (digest.lower(), size, kind)
         while len(self.sources) > 64:
             del self.sources[next(iter(self.sources))]
@@ -187,7 +190,42 @@ class AudioCache:
     def local_url(self, identifier):
         return 'https://127.0.0.1:%d%s%s' % (self.server.server_port, self.prefix, identifier)
 
+    def upstream_range(self, output, identifier, entry, offset, end):
+        if not self.range_slots.acquire(timeout=2):
+            return offset
+        try:
+            with self.lock:
+                if self.entries.get(identifier) is not entry or entry['size'] > offset:
+                    return offset
+            with open_audio_range(entry['uri'], offset, end, entry['expected']) as source:
+                while offset <= end:
+                    with self.lock:
+                        if self.entries.get(identifier) is not entry or entry['size'] > offset:
+                            break
+                    part = source.read(min(CHUNK_BYTES, end - offset + 1))
+                    if not part:
+                        break
+                    try:
+                        output.write(part)
+                    except OSError:
+                        return end + 1  # The player closed this HTTP request.
+                    offset += len(part)
+        except (OSError, ValueError, HTTPException):
+            pass  # The sequential download can still supply these bytes.
+        finally:
+            self.range_slots.release()
+        return offset
+
+    def can_seek_remote(self, identifier):
+        with self.lock:
+            entry = self.entries.get(identifier)
+            return bool(identifier in self.streams and entry and entry['expected'])
+
     def write_range(self, output, identifier, entry, offset, end):
+        with self.lock:
+            remote = (identifier in self.streams and offset > entry['size'] + CHUNK_BYTES)
+        if remote:
+            offset = self.upstream_range(output, identifier, entry, offset, end)
         while offset <= end:
             with self.updated:
                 self.updated.wait_for(lambda: self.entries.get(identifier) is not entry or entry['size'] > offset,

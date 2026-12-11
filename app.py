@@ -3,6 +3,8 @@
 
 import argparse
 import hashlib
+from http.client import HTTPException
+from itertools import islice
 import json
 import math
 import os
@@ -16,7 +18,7 @@ from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
 APP_NAME = "网易云音乐"
-VERSION = "1.3.4"
+VERSION = "1.4.0"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
 PLAYBACK_LOG_LIMIT = 2 * 1024 * 1024
@@ -64,6 +66,37 @@ section[class*="RightContainer_"] { flex: 1 1 0 !important; min-width: 0 !import
 #page_pc_songlist_commentflow > [class*="Mask_"] > [class*="StyledStickyMask_"] {
     display: none !important;
 }
+/* Crop the themed background to the toolbar and paint its content above it. */
+:is(#page_mine_like_music, #page_pc_songlist) [class*="StyledStickyOper_"] {
+    isolation: isolate;
+    --ncm-playlist-toolbar-top: var(--svzrh3b-0, 72px);
+    --ncm-playlist-toolbar-left: var(--svzrh3b-1, 204px);
+    transform: none !important;
+    transition: none !important;
+}
+:is(#page_mine_like_music, #page_pc_songlist) [class*="StyledStickyOper_"].sticky-oper-exit {
+    display: none !important;
+}
+:is(#page_mine_like_music, #page_pc_songlist) [class*="StyledStickyOper_"] > [class*="StyledStickyMask_"] {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    clip: auto !important;
+    overflow: hidden !important;
+    z-index: 0 !important;
+    pointer-events: none;
+}
+:is(#page_mine_like_music, #page_pc_songlist) [class*="StyledStickyOper_"] > [class*="StyledStickyMask_"] > div {
+    position: absolute;
+    top: calc(-1 * var(--ncm-playlist-toolbar-top));
+    left: calc(-1 * var(--ncm-playlist-toolbar-left));
+    width: 100vw;
+    height: 100vh;
+}
+:is(#page_mine_like_music, #page_pc_songlist) [class*="StyledStickyOper_"] > :is(.title, .btns) {
+    position: relative;
+    z-index: 1;
+}
 #page_pc_setting #play {
     --music-setting-font-size: 13px;
     --music-setting-line-height: 20px;
@@ -76,6 +109,19 @@ section[class*="RightContainer_"] { flex: 1 1 0 !important; min-width: 0 !import
 }
 #page_pc_setting #play > .play > * { margin-top: 0 !important; margin-bottom: var(--music-setting-section-gap) !important; }
 #page_pc_setting #play > .play > :last-child { margin-bottom: 0 !important; }
+#page_pc_setting #about .web-about > .item:last-child { margin-bottom: 0 !important; }
+#page_pc_setting #ncm-project-about { padding-top: 12px !important; }
+#page_pc_setting .web-about .link.ncm-project-statement {
+    display: block !important;
+    margin: 0 !important;
+    text-decoration: none !important;
+    cursor: auto !important;
+}
+#page_pc_setting .web-about .ncm-project-statement a {
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+}
 
 @media (max-width: 1200px) {
     #page_pc_main_nav { padding-left: clamp(12px, 2vw, 40px) !important; }
@@ -209,7 +255,10 @@ except (ImportError, ValueError) as exc:
 from media_service import MediaService
 from audio_buffer import delivery_script
 from audio_cache import AudioCache
-from music_downloads import FORMATS, MusicDownloads, downloaded_songs, load_preferences, resource_id
+from cloud_uploads import CloudUploads, UPLOAD_FORMATS
+from music_downloads import (DOWNLOAD_CONCURRENCY_OPTIONS, FORMATS, DownloadError, DownloadQueue, DownloadRateLimited,
+                             DownloadRequest, MusicDownloads, download_target, downloaded_songs, load_preferences,
+                             resource_id)
 from quality_service import QualityService
 from stream_player import StreamPlayer, transition_settings
 
@@ -345,7 +394,7 @@ class MusicApplication(Gtk.Application):
         self.download_config = self.config_dir / "downloads.json"
         downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
         self.default_download_directory = (Path(downloads) if downloads else Path.home() / "Downloads") / APP_NAME
-        self.download_directory, self.download_format = load_preferences(
+        self.download_directory, self.download_format, self.download_concurrency = load_preferences(
             self.download_config, self.default_download_directory)
         self.transition_config = self.config_dir / "playback-transition.json"
         self.transition = self.load_transition()
@@ -623,11 +672,12 @@ class MusicApplication(Gtk.Application):
             temp.replace(self.audio_cache_config)
         self.audio_cache_directory = path
 
-    def save_download_preferences(self, directory, format_name):
+    def save_download_preferences(self, directory, format_name, concurrency):
         temp = self.download_config.with_suffix(".tmp")
-        temp.write_text(json.dumps({"directory": str(directory), "format": format_name}), encoding="utf-8")
+        temp.write_text(json.dumps({"directory": str(directory), "format": format_name,
+                                    "concurrency": concurrency}), encoding="utf-8")
         temp.replace(self.download_config)
-        self.download_directory, self.download_format = directory, format_name
+        self.download_directory, self.download_format, self.download_concurrency = directory, format_name, concurrency
 
     def load_transition(self):
         try:
@@ -661,10 +711,23 @@ class MusicWindow(Gtk.ApplicationWindow):
         self.app = app
         self.is_popup = related_view is not None
         self.desktop_lyrics = None
-        self.download_job = None
-        self.download_state = None
+        self.download_queue = DownloadQueue()
+        self.download_metadata = {}
+        self.download_metadata_job = None
+        self.download_metadata_page = None
+        self.download_queue_revision = 0
+        self.download_waiting_bounds = None
+        self.download_recent = []
+        self.download_summary = ""
+        self.download_resume = 0
+        self.download_wait_until = 0
+        self.download_queue_closed = False
         self.download_scan = None
-        self.connect("destroy", self.stop_download)
+        self.upload_job = None
+        self.upload_state = None
+        self.cloud_match_pending = False
+        self.connect("destroy", self.close_download_queue)
+        self.connect("destroy", self.stop_upload)
         self.set_role(APP_ID)
         self.set_wmclass(APP_ID, APP_ID)
         display = self.get_display()
@@ -752,15 +815,27 @@ class MusicWindow(Gtk.ApplicationWindow):
             if not self.is_popup:
                 manager.register_script_message_handler_in_world("musicDownload", CACHE_SETTINGS_WORLD)
                 manager.connect("script-message-received::musicDownload", self.music_download_message)
+                manager.register_script_message_handler_in_world("cloudUpload", CACHE_SETTINGS_WORLD)
+                manager.connect("script-message-received::cloudUpload", self.cloud_upload_message)
+                manager.register_script_message_handler_in_world("cloudMatch", CACHE_SETTINGS_WORLD)
+                manager.connect("script-message-received::cloudMatch", self.cloud_match_message)
                 script = Path(__file__).resolve().parent / "assets" / "music-downloads.js"
                 manager.add_script(WebKit2.UserScript.new_for_world(
                     script.read_text(encoding="utf-8"), WebKit2.UserContentInjectedFrames.TOP_FRAME,
                     WebKit2.UserScriptInjectionTime.END, CACHE_SETTINGS_WORLD,
                     ["https://music.163.com/st/webplayer*"], None))
+                manager.add_script(WebKit2.UserScript.new_for_world(
+                    script.with_name("cloud-uploads.js").read_text(encoding="utf-8"),
+                    WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.END,
+                    CACHE_SETTINGS_WORLD, ["https://music.163.com/st/webplayer*"], None))
                 targets = script.with_name("download-targets.js")
                 manager.add_script(WebKit2.UserScript.new(
                     targets.read_text(encoding="utf-8"), WebKit2.UserContentInjectedFrames.TOP_FRAME,
                     WebKit2.UserScriptInjectionTime.END, ["https://music.163.com/st/webplayer*"], None))
+                cloud_script = script.with_name("music-cloud.js")
+                manager.add_script(WebKit2.UserScript.new(
+                    cloud_script.read_text(encoding="utf-8"), WebKit2.UserContentInjectedFrames.TOP_FRAME,
+                    WebKit2.UserScriptInjectionTime.START, ["https://music.163.com/st/webplayer*"], None))
             manager.register_script_message_handler_in_world("transitionSettings", CACHE_SETTINGS_WORLD)
             manager.connect("script-message-received::transitionSettings", self.transition_settings_message)
             transition_script = Path(__file__).resolve().parent / "assets" / "transition-settings.js"
@@ -803,6 +878,10 @@ class MusicWindow(Gtk.ApplicationWindow):
                 state_script.read_text(encoding="utf-8"), WebKit2.UserContentInjectedFrames.TOP_FRAME,
                 WebKit2.UserScriptInjectionTime.START, ["https://music.163.com/*"], None))
             quality_script = Path(__file__).resolve().parent / "assets" / "audio-quality.js"
+            manager.add_script(WebKit2.UserScript.new(
+                quality_script.with_name("cloud-catalog.js").read_text(encoding="utf-8"),
+                WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START,
+                ["https://music.163.com/st/webplayer*"], None))
             manager.add_script(WebKit2.UserScript.new(
                 quality_script.read_text(encoding="utf-8"), WebKit2.UserContentInjectedFrames.TOP_FRAME,
                 WebKit2.UserScriptInjectionTime.START, ["https://music.163.com/st/webplayer*"], None))
@@ -1399,6 +1478,10 @@ class MusicWindow(Gtk.ApplicationWindow):
             format_name = action.split(":", 1)[1]
             if format_name in FORMATS:
                 self.change_download_preferences(self.app.download_directory, format_name)
+        elif action.startswith("download-concurrency:"):
+            limit = action.split(":", 1)[1]
+            if limit in map(str, DOWNLOAD_CONCURRENCY_OPTIONS):
+                self.change_download_preferences(self.app.download_directory, self.app.download_format, int(limit))
 
     def choose_cache_directory(self):
         chooser = Gtk.FileChooserDialog(title="选择音乐缓存存放位置", transient_for=self,
@@ -1457,20 +1540,28 @@ class MusicWindow(Gtk.ApplicationWindow):
         if folder:
             self.change_download_preferences(Path(folder), self.app.download_format)
 
-    def change_download_preferences(self, directory, format_name):
+    def change_download_preferences(self, directory, format_name, concurrency=None):
+        current_limit = self.app.download_concurrency
+        if concurrency is None:
+            concurrency = current_limit
+        location_changed = (directory, format_name) != (self.app.download_directory, self.app.download_format)
         try:
-            self.app.save_download_preferences(directory, format_name)
+            self.app.save_download_preferences(directory, format_name, concurrency)
         except OSError:
             self.show_download_preferences("无法保存下载设置")
         else:
             self.show_download_preferences()
-            self.refresh_downloaded_songs(clear=True)
+            if location_changed:
+                self.refresh_downloaded_songs(clear=True)
+            if concurrency != current_limit:
+                self.pump_downloads()
 
     def show_download_preferences(self, error=""):
         if not self.get_window() or not is_player_uri(self.webview.get_uri()):
             return
         args = json.dumps([str(self.app.download_directory), self.app.download_format,
-                           self.app.download_directory != self.app.default_download_directory, error])
+                           self.app.download_directory != self.app.default_download_directory, error,
+                           self.app.download_concurrency])
         self.webview.run_javascript_in_world("window.updateMusicDownloadPreferences?.(..." + args + ")",
                                             CACHE_SETTINGS_WORLD, None, None, None)
 
@@ -1499,73 +1590,390 @@ class MusicWindow(Gtk.ApplicationWindow):
 
         threading.Thread(target=read, daemon=True).start()
 
-    def stop_download(self, *_):
-        if self.download_job:
-            self.download_job["stop"].set()
-            self.download_job["cookies"].cancel()
+    def stop_download(self):
+        self.download_queue.clear()
+        if self.download_metadata_job:
+            self.download_metadata_job.set()
+        for job in self.download_queue.active.values():
+            job["stop"].set()
+            job["cookies"].cancel()
+        self.download_summary = "已取消下载队列"
+        self.publish_waiting_downloads()
+        self.publish_download_queue()
+
+    def close_download_queue(self, *_):
+        self.download_queue_closed = True
+        if self.download_resume:
+            GLib.source_remove(self.download_resume)
+            self.download_resume = 0
+        self.stop_download()
+
+    def stop_upload(self, *_):
+        if self.upload_job:
+            self.upload_job["stop"].set()
+            self.upload_job["cookies"].cancel()
+
+    def cloud_upload_message(self, _manager, result):
+        if not self.get_window() or not is_player_uri(self.webview.get_uri()):
+            return
+        action = result.get_js_value().to_string()
+        if action == "read":
+            self.deliver_download("updateCloudUpload", self.upload_state)
+        elif action == "cancel" and self.upload_job:
+            self.stop_upload()
+            self.upload_state = dict(self.upload_state, message="正在取消上传…", cancelling=True)
+            self.deliver_download("updateCloudUpload", self.upload_state)
+        elif action == "clear" and not self.upload_job:
+            self.upload_state = None
+            self.deliver_download("updateCloudUpload", None)
+        elif action == "choose" and not self.upload_job and self.cache_chooser is None:
+            self.choose_cloud_upload_files()
+
+    def cloud_match_message(self, _manager, result):
+        if self.cloud_match_pending or not self.get_window() or not is_player_uri(self.webview.get_uri()):
+            return
+        try:
+            raw = result.get_js_value().to_string()
+            data = json.loads(raw) if len(raw) <= 256 else None
+        except (ValueError, RecursionError):
+            return
+        if not isinstance(data, dict):
+            return
+        request, user, cloud, catalog = (resource_id(data.get(key))
+                                         for key in ("id", "userId", "cloudId", "catalogId"))
+        if not all((request, user, cloud, catalog)) or cloud == catalog:
+            return
+        self.cloud_match_pending = True
+
+        def reply(code):
+            self.cloud_match_pending = False
+            if self.get_window() and is_player_uri(self.webview.get_uri()):
+                self.webview.run_javascript(f"window.__musicCloudMatchReply?.({request}, {code})", None, None, None)
+            return False
+
+        def write(cookies):
+            try:
+                client = MusicDownloads(cookies, threading.Event())
+                code = client.match_cloud_song(user, cloud, catalog)
+            except (OSError, HTTPException, ValueError, DownloadError) as error:
+                code = getattr(error, "code", 0)
+            GLib.idle_add(reply, code if type(code) is int else 0)
+
+        def authorized(manager, response):
+            if not self.get_window() or not is_player_uri(self.webview.get_uri()):
+                self.cloud_match_pending = False
+                return
+            try:
+                cookies = {entry.get_name(): entry.get_value()
+                           for entry in manager.get_cookies_finish(response) or []}
+            except GLib.Error:
+                reply(0)
+                return
+            if not cookies.get("MUSIC_U"):
+                reply(301)
+                return
+            threading.Thread(target=write, args=(cookies,), daemon=True).start()
+
+        self.app.manager.get_cookie_manager().get_cookies(HOME_URL, None, authorized)
+
+    def choose_cloud_upload_files(self):
+        chooser = Gtk.FileChooserDialog(title="选择要上传到音乐网盘的音频", transient_for=self,
+                                        modal=True, destroy_with_parent=True, action=Gtk.FileChooserAction.OPEN)
+        chooser.add_buttons("取消", Gtk.ResponseType.CANCEL, "上传", Gtk.ResponseType.ACCEPT)
+        chooser.set_select_multiple(True)
+        audio = Gtk.FileFilter()
+        audio.set_name("音频文件")
+        for extension in UPLOAD_FORMATS:
+            audio.add_pattern("*." + extension)
+            audio.add_pattern("*." + extension.upper())
+        chooser.add_filter(audio)
+        self.cache_chooser = chooser
+        try:
+            files = chooser.get_filenames() if chooser.run() == Gtk.ResponseType.ACCEPT else []
+        finally:
+            chooser.destroy()
+            self.cache_chooser = None
+        if files and self.get_window():
+            self.upload_cloud_files([Path(file) for file in files])
+
+    def upload_cloud_files(self, paths):
+        job = {"stop": threading.Event(), "cookies": Gio.Cancellable()}
+        self.upload_job = job
+        rows = [{"name": path.stem, "format": path.suffix[1:].upper(),
+                 "phase": "queued", "fraction": 0} for path in paths]
+        self.upload_state = {"rows": rows, "running": True, "message": ""}
+
+        def progress(index, phase, fraction, detail=""):
+            if self.upload_job is job:
+                row = rows[index]
+                row.update(phase=phase, detail=detail)
+                if fraction is not None:
+                    row["fraction"] = fraction
+                self.deliver_download("updateCloudUploadRow", index, row)
+            return False
+
+        def finished(message, completed=0):
+            if self.upload_job is job:
+                self.upload_job = None
+                for row in rows:
+                    if row["phase"] == "matching":
+                        row.update(phase="uploaded", fraction=1)
+                    elif row["phase"] not in ("uploaded", "failed"):
+                        row.update(phase="cancelled" if job["stop"].is_set() else "failed", detail=message)
+                self.upload_state.update(message=message, running=False, cancelling=False)
+                self.deliver_download("updateCloudUpload", self.upload_state, bool(completed))
+            return False
+
+        def run(cookies):
+            message, completed = CloudUploads(cookies, job["stop"]).run(
+                paths, lambda *args: GLib.idle_add(progress, *args))
+            GLib.idle_add(finished, message, completed)
+
+        def authorized(manager, response):
+            if job["stop"].is_set():
+                finished("已取消上传")
+                return
+            try:
+                cookies = {entry.get_name(): entry.get_value()
+                           for entry in manager.get_cookies_finish(response) or []}
+            except GLib.Error:
+                finished("无法读取登录状态")
+                return
+            if not cookies.get("MUSIC_U"):
+                finished("请先登录网易云音乐")
+                return
+            threading.Thread(target=run, args=(cookies,), daemon=True).start()
+
+        self.deliver_download("updateCloudUpload", self.upload_state, False, True)
+        self.app.manager.get_cookie_manager().get_cookies(HOME_URL, job["cookies"], authorized)
 
     def music_download_message(self, _manager, result):
         if not self.get_window() or not is_player_uri(self.webview.get_uri()):
             return
         value = result.get_js_value().to_string()
         if value == "read":
-            self.deliver_download("updateMusicDownloadJob", self.download_state, False)
+            self.publish_waiting_downloads(force=True)
+            self.publish_download_queue()
             self.refresh_downloaded_songs()
             return
+        if value.startswith("page:"):
+            parts = value.split(":")
+            if len(parts) == 3 and all(part.isascii() and part.isdecimal() and len(part) <= 12 for part in parts[1:]):
+                self.read_waiting_downloads(*(int(part) for part in parts[1:]))
+            return
         if value == "cancel":
-            if self.download_job:
-                self.stop_download()
-                self.download_state = dict(self.download_state, message="正在取消…", cancelling=True)
-                self.deliver_download("updateMusicDownloadJob", self.download_state, False)
+            self.stop_download()
             return
-        if len(value) > 32:
+        title = ""
+        if value.startswith("{") and len(value) <= 2048:
+            try:
+                item = json.loads(value)
+                value, title = item["action"], item.get("title", "")
+                if not isinstance(value, str) or not isinstance(title, str):
+                    return
+                title = title.strip()[:120]
+            except (ValueError, KeyError, TypeError, RecursionError):
+                return
+        target = download_target(value)
+        if not target:
             return
-        kind, _, raw_id = value.partition(":")
-        identifier = resource_id(raw_id)
-        if kind not in ("track", "playlist") or not identifier:
-            return
-        if self.download_job:
-            self.deliver_download("updateMusicDownloadJob", self.download_state, True)
-            return
+        kind, identifier = target
         format_name, directory = self.app.download_format, self.app.download_directory
-        job = {"stop": threading.Event(), "cookies": Gio.Cancellable()}
-        self.download_job = job
+        ids = identifier if kind.endswith("-batch") else [identifier]
+        kind = kind.partition("-")[0]
+        if kind == "cloud":
+            format_name = "mp3"  # Cloud originals have no download quality preference.
+        if not self.download_queue.requests:
+            self.download_recent.clear()
+            self.download_metadata.clear()
+        self.download_summary = ""
+        self.download_queue.add(DownloadRequest(kind, song, directory, format_name, title if len(ids) == 1 else "")
+                                for song in ids)
+        self.pump_downloads(reveal=True)
 
-        def report(message, fraction, running, show=False):
-            self.download_state = {"message": message, "fraction": fraction, "running": running}
-            self.deliver_download("updateMusicDownloadJob", self.download_state, show)
+    def publish_download_queue(self, reveal=False):
+        if self.download_queue_closed:
+            return
+        queue = self.download_queue
+        jobs = [{"message": job["message"], "fraction": job["fraction"],
+                 "cancelling": job["stop"].is_set()} for job in queue.active.values()]
+        waiting = len(queue.waiting)
+        waiting_label = f"待下载 {waiting} 项"
+        if self.download_wait_until and waiting:
+            message = f"网易云暂时限流，稍后继续 · {waiting_label}"
+        elif jobs or waiting:
+            message = f"进行中 {len(jobs)} 项 · {waiting_label} · 并发上限 {self.app.download_concurrency}"
+        else:
+            message = self.download_summary or ("下载队列已处理完毕" if self.download_recent else "")
+        self.deliver_download("updateMusicDownloadJob", {"jobs": jobs, "waiting": waiting,
+                                                        "message": message, "recent": self.download_recent}, reveal)
 
-        report(f"正在获取「{FORMATS[format_name].label}」下载授权…", 0, True, show=True)
+    def publish_waiting_downloads(self, force=False):
+        if self.download_queue_closed:
+            return
+        waiting = self.download_queue.waiting
+        bounds = (len(waiting), waiting[0], waiting[-1]) if waiting else (0,)
+        if not force and bounds == self.download_waiting_bounds:
+            if self.download_metadata_page:
+                self.read_waiting_downloads(*self.download_metadata_page)
+            return
+        self.download_waiting_bounds = bounds
+        self.download_queue_revision += 1
+        self.download_metadata_page = None
+        self.deliver_download("updateMusicDownloadQueue", self.download_queue_revision,
+                              len(self.download_queue.waiting))
+
+    def read_waiting_downloads(self, revision, offset):
+        if revision != self.download_queue_revision or not 0 <= offset < len(self.download_queue.waiting):
+            return
+        self.download_metadata_page = (revision, offset)
+        requests = list(islice(self.download_queue.waiting, offset, offset + 60))
+        rows = []
+        missing = set()
+        for request in requests:
+            song = request.identifier
+            is_track = request.kind != "playlist"
+            fields = self.download_metadata.get(song) if is_track else None
+            title, artist = fields or ("", "")
+            if is_track and song not in self.download_metadata:
+                missing.add(song)
+            if is_track:
+                label = "正在读取歌曲信息…" if song in missing else "歌曲信息暂缺"
+                artist = artist or ("正在读取歌手…" if song in missing else "歌手未知")
+            else:
+                label = "正在读取歌单…"
+            rows.append([title or request.title or label, artist])
+        self.deliver_download("updateWaitingMusicDownloads", revision, offset, rows)
+        if not missing or self.download_metadata_job or self.download_wait_until:
+            return
+        ids = sorted(missing)
+        stop = self.download_metadata_job = threading.Event()
+
+        def finish(tracks, retry_after=0):
+            self.download_metadata_job = None
+            if not self.download_queue_closed:
+                if not stop.is_set():
+                    if retry_after:
+                        self.download_wait_until = max(self.download_wait_until, time.monotonic() + retry_after)
+                        if self.download_resume:
+                            GLib.source_remove(self.download_resume)
+                            self.download_resume = 0
+                        self.pump_downloads()
+                    else:
+                        self.download_metadata.update({song: tracks.get(song) for song in ids})
+                if self.download_metadata_page:
+                    self.read_waiting_downloads(*self.download_metadata_page)
+            return False
+
+        def run(cookies):
+            try:
+                tracks = MusicDownloads(cookies, stop).track_metadata(ids)
+            except DownloadRateLimited as error:
+                GLib.idle_add(finish, {}, error.delay)
+            except (DownloadError, OSError, HTTPException, ValueError):
+                GLib.idle_add(finish, {})
+            else:
+                GLib.idle_add(finish, tracks)
+
+        def authorized(manager, result):
+            if not stop.is_set():
+                try:
+                    cookies = {cookie.get_name(): cookie.get_value() for cookie in manager.get_cookies_finish(result) or []}
+                except GLib.Error:
+                    cookies = {}
+                if cookies.get("MUSIC_U"):
+                    threading.Thread(target=run, args=(cookies,), daemon=True).start()
+                    return
+            finish({})
+
+        self.app.manager.get_cookie_manager().get_cookies(HOME_URL, None, authorized)
+
+    def pump_downloads(self, reveal=False):
+        if self.download_queue_closed:
+            return
+        delay = self.download_wait_until - time.monotonic()
+        if delay <= 0:
+            self.download_wait_until = 0
+            for request, job in self.download_queue.start(
+                    lambda: {"stop": threading.Event(), "cookies": Gio.Cancellable(),
+                             "message": "正在获取下载信息…", "fraction": 0}, self.app.download_concurrency):
+                self.start_download(request, job)
+        elif not self.download_resume:
+            self.download_resume = GLib.timeout_add(min(math.ceil(delay * 1000), 2**31 - 1), self.resume_downloads)
+        self.publish_waiting_downloads()
+        self.publish_download_queue(reveal)
+
+    def resume_downloads(self):
+        self.download_resume = 0
+        self.pump_downloads()
+        return False
+
+    def start_download(self, request, job):
+        kind, identifier, directory, format_name = request.kind, request.identifier, request.directory, request.format_name
+        queue = self.download_queue
+        if request.title:
+            job["message"] = request.title + "\n正在准备"
 
         def progress(done, total, message):
-            if self.download_job is job and not job["stop"].is_set():
-                report(message, done / total, True)
+            if queue.active.get(request) is job and not job["stop"].is_set():
+                job.update(message=message, fraction=done / total)
+                self.publish_download_queue()
             return False
 
         def saved(song):
-            if self.download_job is job and (directory, format_name) == (
-                    self.app.download_directory, self.app.download_format):
+            configured = self.app.download_directory
+            if (not self.download_queue_closed and (directory == configured or directory.parent == configured)
+                    and (kind == "cloud" or format_name == self.app.download_format)):
                 if self.download_scan is not None:
                     self.download_scan.add(song)
                 self.deliver_download("markMusicSongDownloaded", song)
             return False
 
-        def finished(message):
-            if self.download_job is job:
-                self.download_job = None
-                report(message, self.download_state["fraction"], False)
-                self.refresh_downloaded_songs()
+        def finished(message, songs=None, retry_after=0):
+            if queue.active.get(request) is not job:
+                return False
+            cancelled = job["stop"].is_set()
+            retry = bool(retry_after and not cancelled)
+            queue.finish(request, retry=retry)
+            if self.download_queue_closed:
+                return False
+            if retry:
+                self.download_wait_until = max(self.download_wait_until, time.monotonic() + retry_after)
+                if self.download_resume:
+                    GLib.source_remove(self.download_resume)
+                    self.download_resume = 0
+            elif songs and not cancelled:
+                queue.add(songs, first=True)
+            elif message:
+                self.download_recent.append(message)
+                del self.download_recent[:-5]
+            self.pump_downloads()
             return False
 
         def run(cookies):
             task = MusicDownloads(cookies, job["stop"])
-            status = task.run(kind, identifier, directory, format_name,
-                              lambda *args: GLib.idle_add(progress, *args),
-                              lambda song: GLib.idle_add(saved, song))
-            GLib.idle_add(finished, status)
+            try:
+                if kind == "playlist":
+                    name, ids = task.playlist(identifier)
+                    folder = directory / f"{name} [{identifier}]"
+                    if folder.is_symlink():
+                        raise DownloadError("歌单下载子目录指向符号链接，请选择其它目录")
+                    songs = [DownloadRequest("track", song, folder, format_name) for song in ids]
+                    GLib.idle_add(finished, "歌单里没有歌曲", songs)
+                else:
+                    status = task.run(kind, identifier, directory, format_name,
+                                      lambda *args: GLib.idle_add(progress, *args),
+                                      lambda song: GLib.idle_add(saved, song), display_title=request.title)
+                    GLib.idle_add(finished, status)
+            except DownloadRateLimited as error:
+                GLib.idle_add(finished, str(error), None, error.delay)
+            except DownloadError as error:
+                GLib.idle_add(finished, str(error) or "下载已取消")
+            except (OSError, HTTPException, ValueError, GLib.Error):
+                GLib.idle_add(finished, "下载遇到网络或文件错误，请检查连接和下载目录")
 
         def authorized(manager, response):
-            if self.download_job is not job:
+            if queue.active.get(request) is not job:
                 return
             if job["stop"].is_set():
                 finished("下载已取消")
@@ -1577,6 +1985,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                 finished("无法读取登录状态")
                 return
             if not cookies.get("MUSIC_U"):
+                queue.clear()
                 finished("请先登录网易云音乐")
                 return
             threading.Thread(target=run, args=(cookies,), daemon=True).start()

@@ -6,12 +6,14 @@ from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import gi
 
 from audio_buffer import CHUNK_BYTES
-from music_downloads import (DESKTOP_DOWNLOAD, DOWNLOAD_PATH, FORMATS, DownloadError, DownloadUnavailable,
-                             MusicDownloads, downloadable_audio, downloaded_songs, load_preferences)
+from music_downloads import (CLOUD_DOWNLOAD_PATH, DESKTOP_DOWNLOAD, DOWNLOAD_PATH, FORMATS, DownloadError,
+                             DownloadQueue, DownloadRateLimited, DownloadRequest, DownloadUnavailable, MusicDownloads,
+                             download_target, downloadable_audio, downloaded_songs, load_preferences)
 
 
 def permission(song=42, **fields):
@@ -22,6 +24,141 @@ def permission(song=42, **fields):
 
 
 class DownloadTests(unittest.TestCase):
+    def test_metadata_keeps_song_and_artist_separate_for_catalog_and_cloud(self):
+        task = MusicDownloads({}, Event())
+        response = {"songs": [
+            {"id": 42, "name": "曲目", "ar": [{"name": "歌手甲"}, {"name": "歌手乙"}]},
+            {"id": 43, "ar": [], "pc": {"fn": "上传曲目.flac", "ar": "网盘歌手"}},
+        ]}
+        with patch.object(task, "api", return_value=response):
+            self.assertEqual(task.track_metadata([42, 43, 44]),
+                             {42: ("曲目", "歌手甲、歌手乙"), 43: ("上传曲目.flac", "网盘歌手")})
+            self.assertEqual(task.titles([42]), {42: "曲目 - 歌手甲、歌手乙", 43: "上传曲目.flac - 网盘歌手"})
+
+    def test_queue_starts_two_downloads_and_keeps_later_clicks_in_order(self):
+        queue = DownloadQueue()
+        one, two, three, four = [DownloadRequest("track", i, Path("/tmp"), "mp3") for i in range(1, 5)]
+        queue.add([one, two])
+        self.assertEqual([request for request, _ in queue.start(object)], [one, two])
+        queue.add([DownloadRequest("track", 1, Path("/tmp"), "mp3", "Duplicate"), three, four, three])
+        self.assertFalse(list(queue.start(object)))
+        self.assertEqual(list(queue.waiting), [three, four])
+        queue.finish(two)
+        self.assertEqual([request for request, _ in queue.start(object)], [three])
+        queue.finish(three, retry=True)
+        self.assertEqual([request for request, _ in queue.start(object)], [three])
+        queue.finish(one)
+        self.assertEqual([request for request, _ in queue.start(object)], [four])
+        queue.add([one])
+        queue.clear()
+        self.assertEqual(queue.requests, {three, four})
+        self.assertFalse(queue.waiting)
+
+    def test_queue_applies_new_limit_without_interrupting_active_downloads(self):
+        queue = DownloadQueue()
+        requests = [DownloadRequest("track", i, Path("/tmp"), "mp3") for i in range(1, 13)]
+        queue.add(requests)
+        self.assertEqual(len(list(queue.start(object, 1))), 1)
+        self.assertEqual(len(list(queue.start(object, 10))), 9)
+        self.assertEqual(len(queue.active), 10)
+        for request in requests[:9]:
+            queue.finish(request)
+            self.assertFalse(list(queue.start(object, 1)))
+        queue.finish(requests[9])
+        self.assertEqual([request for request, _ in queue.start(object, 1)], [requests[10]])
+
+    def test_http_429_reaches_the_queue_with_retry_after(self):
+        task = MusicDownloads({}, Event())
+        task.titles = lambda _: {42: "Song"}
+        for stage in ("authorization", "transfer"):
+            with self.subTest(stage=stage), TemporaryDirectory() as tmp:
+                error = HTTPError("https://music.163.com/", 429, "", {"Retry-After": "17"}, BytesIO())
+                effects = [error] if stage == "authorization" else [BytesIO(json.dumps(permission()).encode()), error]
+                with patch.object(task.opener, "open", side_effect=effects):
+                    with self.assertRaises(DownloadRateLimited) as raised:
+                        task.run("track", 42, Path(tmp), "flac", lambda *_: None)
+                self.assertEqual(raised.exception.delay, 17)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_playlist_selection_downloads_only_selected_tracks_in_configured_format(self):
+        target = download_target('track-batch:["43","42","43"]')
+        self.assertEqual(target, ("track-batch", [43, 42]))
+        self.assertIsNone(download_target('track-batch:["42",43]'))
+        task = MusicDownloads({}, Event())
+        sample = b"fLaCtest"
+
+        def media(*_args, **_kwargs):
+            response = BytesIO(sample)
+            response.status = 200
+            return response
+
+        with TemporaryDirectory() as tmp, patch.object(task, "playlist") as playlist, \
+                patch.object(task, "titles", return_value={43: "First", 42: "Second"}) as titles, \
+                patch.object(task, "download_grant", side_effect=lambda song, _: permission(song)) as grant, \
+                patch.object(task.opener, "open", side_effect=media):
+            directory = Path(tmp)
+            progress = []
+            status = task.run(*target, directory, "flac", lambda done, total, _: progress.append(done / total))
+            playlist.assert_not_called()
+            titles.assert_called_once_with([43, 42])
+            self.assertEqual([call.args for call in grant.call_args_list], [(43, FORMATS["flac"]), (42, FORMATS["flac"])])
+            self.assertEqual({file.name for file in directory.iterdir()}, {"First [43].flac", "Second [42].flac"})
+            self.assertIn("已下载 2 首，跳过 0 首，失败 0 首", status)
+            self.assertEqual(progress[-1], 1)
+
+    def test_cloud_batch_downloads_only_selected_ids_and_continues_after_unavailable_file(self):
+        target = download_target('cloud-batch:["41","42","41","43"]')
+        self.assertEqual(target, ("cloud-batch", [41, 42, 43]))
+        for invalid in ('cloud-batch:[]', 'cloud-batch:["41","bad"]', 'cloud-batch:[true]',
+                        'cloud-batch:{"id":"41"}'):
+            self.assertIsNone(download_target(invalid))
+        task = MusicDownloads({}, Event())
+        sample = b"fLaC" + b"fixture"
+        seen = []
+
+        def grant(path, params):
+            self.assertEqual(path, CLOUD_DOWNLOAD_PATH)
+            song = params["songId"]
+            seen.append(song)
+            if song == 42:
+                return {"code": 404}
+            return {"code": 200, "name": f"Cloud {song}.flac", "size": len(sample),
+                    "url": "https://m8.music.126.net/upload.flac"}
+
+        def media(*args, **kwargs):
+            response = BytesIO(sample)
+            response.status = 200
+            return response
+
+        with TemporaryDirectory() as tmp, patch.object(task, "api", side_effect=grant), \
+                patch.object(task.opener, "open", side_effect=media):
+            directory = Path(tmp)
+            progress, saved = [], []
+            status = task.run(*target, directory, "mp3", lambda done, total, _: progress.append(done / total), saved.append)
+            self.assertEqual(seen, [41, 42, 43])
+            self.assertEqual(saved, ["cloud:41", "cloud:43"])
+            self.assertEqual(downloaded_songs(directory, "mp3"), set(saved))
+            self.assertIn("已下载 2 首，跳过 1 首，失败 0 首", status)
+            self.assertEqual(progress[-1], 1)
+
+    def test_cloud_download_saves_the_authorized_original_without_catalog_lookup(self):
+        task = MusicDownloads({}, Event())
+        sample = b"fLaC" + b"original fixture"
+        grant = {"code": 200, "name": "../Cloud upload.FLAC", "size": len(sample),
+                 "url": "https://m8.music.126.net/upload.flac"}
+        with TemporaryDirectory() as tmp, patch.object(task, "api", return_value=grant) as api, \
+                patch.object(task.opener, "open") as media:
+            directory = Path(tmp)
+            saved = []
+            media.return_value = BytesIO(sample)
+            media.return_value.status = 200
+            result = task.run("cloud", 42, directory, "mp3", lambda *_: None, saved.append)
+            api.assert_called_once_with(CLOUD_DOWNLOAD_PATH, {"songId": 42})
+            self.assertIn("已保存", result)
+            self.assertEqual((directory / "Cloud upload [42] [网盘].flac").read_bytes(), sample)
+            self.assertEqual(saved, ["cloud:42"])
+            self.assertEqual(downloaded_songs(directory, "mp3"), {"cloud:42"})
+
     def test_only_official_plain_download_grants_for_the_requested_format_are_used(self):
         self.assertEqual(downloadable_audio(permission(), 42, "flac")[1], 8)
         for grant, song, format_name in (
@@ -149,9 +286,15 @@ class DownloadTests(unittest.TestCase):
             fallback = Path(tmp) / "Downloads"
             config = Path(tmp) / "downloads.json"
             config.write_text('{"directory": "relative", "format": "flac"}', encoding="utf-8")
-            self.assertEqual(load_preferences(config, fallback), (fallback, "mp3"))
+            self.assertEqual(load_preferences(config, fallback), (fallback, "mp3", 2))
             config.write_text(json.dumps({"directory": str(fallback), "format": "jymaster"}), encoding="utf-8")
-            self.assertEqual(load_preferences(config, fallback), (fallback, "jymaster"))
+            self.assertEqual(load_preferences(config, fallback), (fallback, "jymaster", 2))
+            for limit in (1, 10, 0, 11, True, "3"):
+                with self.subTest(limit=limit):
+                    config.write_text(json.dumps({"directory": str(fallback), "format": "flac",
+                                                  "concurrency": limit}), encoding="utf-8")
+                    expected = limit if type(limit) is int and 1 <= limit <= 10 else 2
+                    self.assertEqual(load_preferences(config, fallback), (fallback, "flac", expected))
 
     def test_downloaded_status_respects_quality_and_existing_playlist_files(self):
         with TemporaryDirectory() as tmp:
@@ -181,7 +324,7 @@ class DownloadTests(unittest.TestCase):
         context = JavaScriptCore.Context.new()
         context.evaluate("""
             const location = {origin:'https://music.163.com', pathname:'/st/webplayer'};
-            let rightClick, action;
+            let rightClick, click, action;
             class Element {}
             const row = new Element(), title = new Element(), play = new Element();
             row.querySelector = selector => selector === 'button.play-btn' ? play : null;
@@ -189,7 +332,7 @@ class DownloadTests(unittest.TestCase):
             title.parentElement = row;
             play.__reactFiber$fixture = {memoizedProps:{data:{resourceType:'track',resource:{id:42}}}};
             const document = {addEventListener(type, listener) { rightClick = listener; }};
-            const window = {addEventListener() {}, dispatchEvent(event) { action = event.detail; }};
+            const window = {addEventListener(_, listener) { click = listener; }, dispatchEvent(event) { action = event.detail; }};
             class CustomEvent { constructor(_, {detail}) { this.detail = detail; } }
             class MutationObserver { observe() {} }
             const setTimeout = () => {};
@@ -203,3 +346,18 @@ class DownloadTests(unittest.TestCase):
         error = context.get_exception()
         self.assertIsNone(error, error.get_message() if error else "")
         self.assertEqual(json.loads(action.to_string()), {"kind": "track", "id": "42", "x": 100, "y": 200})
+        targets = context.evaluate("""
+            play.__reactFiber$fixture.memoizedProps.data = {resourceType:'cloudTrack',resource:{id:73}};
+            window.__musicLyricPlayback = () => ({id:'42',kind:'track'});
+            const button = new Element();
+            button.dataset = {};
+            button.closest = selector => selector.includes('.tr') ? row : button;
+            button.classList = {contains: () => false};
+            click({isTrusted:true,target:button});
+            rightClick({isTrusted:true,target:title,clientX:100,clientY:200,preventDefault() {}});
+            JSON.stringify({row:button.dataset.ncmDownload,menu:JSON.parse(action)});
+        """, -1)
+        error = context.get_exception()
+        self.assertIsNone(error, error.get_message() if error else "")
+        self.assertEqual(json.loads(targets.to_string()), {
+            "row": "cloud:73", "menu": {"kind": "cloud", "id": "73", "x": 100, "y": 200}})

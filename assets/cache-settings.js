@@ -58,23 +58,33 @@
                         <span class="radio-mark" aria-hidden="true"></span><span>${label}</span></label>`).join('')}
             </div>
         </div>
+        <div class="controls">
+            <span class="caption" id="download-concurrency-label">同时下载数量</span>
+            <div class="quality-options" role="radiogroup" aria-labelledby="download-concurrency-label">
+                ${Array.from({length:10}, (_, index) => {
+                    const count = index + 1;
+                    return `<label><input type="radio" name="download-concurrency" value="${count}" aria-label="${count} 首" disabled>
+                        <span class="radio-mark" aria-hidden="true"></span><span>${count}</span></label>`;
+                }).join('')}
+            </div>
+        </div>
         <span class="download-error error" role="status"></span>`;
     const path = root.querySelector('#directory');
     const reset = root.querySelector('.reset');
     const status = root.querySelector('.error');
     const downloadPath = root.querySelector('#download-directory');
     const downloadReset = root.querySelector('.download-reset');
-    const downloadFormats = root.querySelectorAll('input[name="download-quality"]');
+    const downloadChoices = root.querySelectorAll('input[type="radio"]');
     const downloadError = root.querySelector('.download-error');
     window.updateMusicCacheDirectory = (directory, custom, error) => {
         path.value = path.title = directory;
         reset.hidden = !custom;
         status.textContent = error;
     };
-    window.updateMusicDownloadPreferences = (directory, format, custom, error) => {
+    window.updateMusicDownloadPreferences = (directory, format, custom, error, concurrency) => {
         downloadPath.value = downloadPath.title = directory;
-        for (const radio of downloadFormats) {
-            radio.checked = radio.value === format;
+        for (const radio of downloadChoices) {
+            radio.checked = radio.value === (radio.name === 'download-quality' ? format : String(concurrency));
             radio.disabled = false;
         }
         downloadReset.hidden = !custom;
@@ -86,13 +96,32 @@
             if (event.isTrusted) handler.postMessage(action);
         });
     }
-    for (const radio of downloadFormats) {
+    for (const radio of downloadChoices) {
         radio.addEventListener('change', event => {
-            if (event.isTrusted && radio.checked) handler.postMessage('download-format:' + radio.value);
+            const action = radio.name === 'download-quality' ? 'download-format:' : 'download-concurrency:';
+            if (event.isTrusted && radio.checked) handler.postMessage(action + radio.value);
         });
     }
+    const projectAbout = document.createElement('section');
+    projectAbout.id = 'ncm-project-about';
+    projectAbout.innerHTML = '<h3 class="about-title">关于本软件</h3><div class="about web-about"><section class="item"></section></div>';
+    const statement = document.createElement('p');
+    statement.className = 'link ncm-project-statement';
+    const source = document.createElement('a');
+    source.href = 'https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux';
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    source.textContent = '开源免费';
+    statement.append('本软件完全', source, '，严禁用于商用。网易云帐号会员请从网易云音乐官网进行充值。请遵守网易云官方相关条款。');
+    projectAbout.querySelector('.item').append(statement);
+
     let reference;
     function mount() {
+        const about = document.querySelector('#page_pc_setting section#about');
+        if (about?.querySelector('.web-about') && about.nextElementSibling !== projectAbout) {
+            projectAbout.className = about.className;
+            about.after(projectAbout);
+        }
         const playback = document.querySelector('#page_pc_setting #play > .play');
         if (!playback) return;
         if (row.parentNode !== playback) {

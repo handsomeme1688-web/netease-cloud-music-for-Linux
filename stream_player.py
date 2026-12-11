@@ -5,6 +5,8 @@ gi.require_version('Gst', '1.0')
 from gi.repository import GLib, Gst
 from audio_buffer import audio_uri
 
+SWITCH_GRACE = 6_000_000
+
 
 def transition_settings(settings):
     mode = settings.get('mode')
@@ -62,23 +64,26 @@ class StreamPlayer:
             self.apply_gain(self.track)
             self.update_state(self.track)
 
-    def unload(self):
+    def unload(self, replacement=False):
         track = self.track
-        if not (track['ended'] or track['handoff']):
+        manual = replacement and self.transition['mode'] != 'off' and track['wants_play']
+        handoff = track['handoff'] or manual
+        if not (track['ended'] or handoff):
             self.release('prepared')
         self.release('tail')
         # Howler unloads the outgoing song before it loads the selected next song.
-        if track['handoff'] and self.can_overlap(track):
-            grace = 1_100_000 if track['mix_at'] else 650_000
+        self.refresh(track)
+        if handoff and self.can_overlap(track):
+            grace = 1_100_000 if track['mix_at'] else SWITCH_GRACE
             track.update(stopped=False, stop_until=GLib.get_monotonic_time() + grace, wants_play=True)
             self.tail, self.track = track, None
         else:
             self.release('track')
 
     def open(self, identifier, uri, volume, position=0):
+        uri = audio_uri(uri)
         if self.track:
             self.unload()
-        uri = audio_uri(uri)
         track = self.prepared
         key = self.cache.sources.get(uri)
         if self.tail and (position or uri == self.tail['uri'] or key and key == self.cache.sources.get(self.tail['uri'])):
@@ -100,7 +105,7 @@ class StreamPlayer:
             volume=volume, duration=0, position=position, total=0, bytes=0, rate=1.0,
             ready=False, wants_play=False, playing=False, buffering=False,
             seeking=None, seek_deadline=0, seek_next=position or None, ended=False, stopped=False,
-            stop_until=0, last_progress=0, duration_hint=duration_hint, mix_at=0,
+            stop_until=0, switch_pending=False, last_progress=0, duration_hint=duration_hint, mix_at=0, fade_out=None,
             fade_in=fade_in, mix_span=0, tail_gain=0, gain=1, applied_volume=None,
             offered=False, handoff=False, next_uri=None, next_duration=0)
         setattr(self, slot, track)
@@ -177,7 +182,8 @@ class StreamPlayer:
     @staticmethod
     def refresh(track):
         pipeline = track['pipeline']
-        if pipeline is not None and track['ready'] and track['seeking'] is None and not track['stopped']:
+        if pipeline is not None and track['ready'] and track['seeking'] is None and (
+                not track['stopped'] or track['stop_until']):
             ok, position = pipeline.query_position(Gst.Format.TIME)
             if ok and position >= 0 and track['seek_next'] is None:
                 seconds = position / Gst.SECOND
@@ -219,7 +225,7 @@ class StreamPlayer:
         position, duration = track['position'], track['duration']
         remaining = max(0, duration - position)
         out = min(1, remaining / span) if mode == 'fade' and duration else 1
-        if track is self.track and self.tail and track['playing']:
+        if mode == 'mix' and track is self.track and self.tail and track['playing']:
             if not track['mix_span']:
                 self.refresh(self.tail)
                 track['mix_span'] = min(span, max(.05, self.tail['duration'] - self.tail['position']))
@@ -236,8 +242,23 @@ class StreamPlayer:
         if self.tail is track:
             self.refresh(track)
             mixing = self.track and self.track['mix_span']
-            if (not self.can_overlap(track) or
-                    not mixing and GLib.get_monotonic_time() >= track['stop_until']):
+            if not self.can_overlap(track):
+                self.finish_tail()
+                return False
+            if self.transition['mode'] == 'fade' and self.track:
+                incoming = self.track
+                if track['fade_out'] is None and incoming['ready'] and incoming['wants_play'] and not incoming['buffering']:
+                    track['fade_out'] = (track['position'], track['gain'])
+                if track['fade_out'] is not None:
+                    start, gain = track['fade_out']
+                    span = min(self.fade_span(track), max(.05, track['duration'] - start))
+                    remaining = 1 - (track['position'] - start) / span
+                    if remaining <= 0:
+                        self.finish_tail()
+                        return False
+                    self.set_gain(track, gain * remaining)
+                    return True
+            if not mixing and GLib.get_monotonic_time() >= track['stop_until']:
                 self.finish_tail()
                 return False
             if track['mix_at'] and track['position'] >= track['mix_at']:
@@ -251,6 +272,8 @@ class StreamPlayer:
             if track['stop_until'] and GLib.get_monotonic_time() >= track['stop_until']:
                 track.update(stop_until=0, handoff=False)
                 self.update_state(track)
+            elif track['stop_until']:
+                self.refresh(track)
             return True
         self.seek_checked(track)
         self.seek_next(track)
@@ -269,8 +292,8 @@ class StreamPlayer:
 
     @staticmethod
     def can_overlap(track):
-        return (track['playing'] and not track['buffering'] and track['seeking'] is None
-                and track['seek_next'] is None and track['bytes'] >= track['total'] > 0
+        return (track['playing'] and not track['ended'] and not track['buffering']
+                and track['seeking'] is None and track['seek_next'] is None
                 and 0 < GLib.get_monotonic_time() - track['last_progress'] < 650_000)
 
     def prepared_ready(self):
@@ -294,7 +317,8 @@ class StreamPlayer:
     def update_state(self, track):
         pipeline = track['pipeline']
         if pipeline is not None and track['ready']:
-            waiting = track is self.track and self.tail and self.tail['mix_at'] > self.tail['position']
+            waiting = track is self.track and self.tail and (
+                self.transition['mode'] == 'fade' or self.tail['mix_at'] > self.tail['position'])
             play = ((track['wants_play'] or track['stop_until']) and not waiting and
                     not track['buffering'] and track['seek_next'] is None)
             state = Gst.State.PLAYING if play else Gst.State.PAUSED
@@ -357,7 +381,7 @@ class StreamPlayer:
         if track['seeking'] is not None or not track['ready'] or track['seek_next'] is None:
             return
         position = track['seek_next']
-        if position > 0 and track['bytes'] < track['total']:
+        if position > 0 and track['bytes'] < track['total'] and not self.cache.can_seek_remote(track['ref']):
             available = track['duration'] * track['bytes'] / track['total']
             if position >= available:
                 return
@@ -381,6 +405,8 @@ class StreamPlayer:
         if event == 'load':
             self.open(identifier, message.get('url'), number(value, 1, 0, 1),
                       number(message.get('position'), 0, 0, 86400))
+        elif self.tail and identifier == self.tail['id'] and event in ('stop', 'pause'):
+            self.finish_tail()
         elif not track or identifier != track['id']:
             return
         elif event == 'prepare':
@@ -395,20 +421,23 @@ class StreamPlayer:
                 track['mix_at'] = max(0, track['duration'] - self.fade_span(track))
                 self.emit(track, 'advance', refresh=False)
         elif event == 'unload':
-            self.unload()
+            self.unload(value is True)
+        elif event == 'switch':
+            track['switch_pending'] = True
         elif event == 'stop':
             self.release('tail')
             # A stop before manual next must never seek the outgoing pipeline.
-            overlap = self.transition['mode'] == 'mix' and self.can_overlap(track)
-            track.update(wants_play=False, stopped=True, handoff=bool(overlap), mix_at=0,
-                         stop_until=GLib.get_monotonic_time() + 750_000 if overlap else 0,
+            overlap = (self.transition['mode'] != 'off' and (track['switch_pending'] or track['handoff']) and
+                       track['wants_play'] and self.can_overlap(track))
+            track.update(wants_play=False, stopped=True, handoff=overlap, switch_pending=False,
+                         stop_until=GLib.get_monotonic_time() + SWITCH_GRACE if overlap else 0,
                          seeking=None, seek_next=None)
             self.update_state(track)
         elif event in ('play', 'pause'):
             replay = track['stopped'] or track['ended']
             if event == 'pause':
                 self.release('tail')
-            track.update(handoff=False, stop_until=0)
+            track.update(handoff=False, stop_until=0, switch_pending=False)
             track['wants_play'] = event == 'play'
             if event == 'play' and not track.get('timer') and track['pipeline'] is not None:
                 track['timer'] = GLib.timeout_add(150, self.tick, track)
@@ -431,8 +460,9 @@ class StreamPlayer:
                 if event == 'seek' and track['fade_in'] and target == 0 and track['position'] < .15:
                     self.emit(track, 'seek')
                     return
-                self.release('tail')
-                track.update(handoff=False, fade_in=False)
+                if event == 'seek':
+                    self.release('tail')
+                    track.update(handoff=False, fade_in=False, switch_pending=False)
                 track['seek_next'] = min(target, track['duration']) if track['duration'] else target
                 self.seek_next(track)
                 self.update_state(track)

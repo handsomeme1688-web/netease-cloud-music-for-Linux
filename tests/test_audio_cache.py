@@ -35,11 +35,12 @@ class AudioCacheTests(unittest.TestCase):
         self.cache.close()
         self.patch.stop()
 
-    def store(self, identifier='one', data=b'0123456789', uri='https://m10.music.126.net/fixture.mp3'):
+    def store(self, identifier='one', data=b'0123456789', uri='https://m10.music.126.net/fixture.mp3',
+              mime='audio/mpeg'):
         self.cache.request(identifier, uri)
         self.cache.receive(identifier,'head',{'bytes':len(data)})
         self.cache.receive(identifier,'chunk',{'data':data})
-        self.cache.receive(identifier,'complete',{'bytes':len(data),'mime':'audio/mpeg'})
+        self.cache.receive(identifier,'complete',{'bytes':len(data),'mime':mime})
         return self.send.call_args.args[2]['url']
 
     def test_full_body_and_content_length(self):
@@ -146,25 +147,26 @@ class AudioCacheTests(unittest.TestCase):
 
     def test_archive_reuses_complete_track_across_restart_and_fresh_url(self):
         directory = self.archive()
-        first = 'https://m10.music.126.net/fixture.mp3?old'
-        self.cache.authorize_sources(self.source(first))
-        self.store(uri=first)
+        first = 'https://m10.music.126.net/fixture.flac?old'
+        self.cache.authorize_sources(self.source(first, type='FLAC'))
+        self.store(uri=first, mime='audio/flac')
         self.cache.cancel('one')
         self.assertEqual(len(list(directory.iterdir())), 1)
 
-        second = 'https://m20.music.126.net/fixture.mp3?new'
+        second = 'https://m20.music.126.net/fixture.flac?new'
         self.cache.close()
         self.cache = AudioCache('4.1', self.send, directory)
         self.cache.client.request.reset_mock()
         self.opener = build_opener(ProxyHandler({}),
             HTTPSHandler(context=ssl.create_default_context(cadata=self.cache.certificate)))
-        self.cache.authorize_sources(self.source(second))
+        self.cache.authorize_sources(self.source(second, type='flac'))
         self.cache.request('again', second)
         self.cache.client.request.assert_not_called()
         url = self.send.call_args.args[2]['url']
         with self.opener.open(Request(url, headers={'Range': 'bytes=4-7'})) as response:
             self.assertEqual(response.read(), b'4567')
             self.assertEqual(response.headers['Content-Range'], 'bytes 4-7/10')
+            self.assertEqual(response.headers['Content-Type'], 'audio/flac')
 
     def test_archive_requires_current_full_source_authorization(self):
         self.archive()

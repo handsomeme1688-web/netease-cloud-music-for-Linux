@@ -90,6 +90,9 @@
         if (type && store && lyricControls(store.getState())[action])
             store.dispatch({type: 'setting/handleDesktopLyricAction', payload: {type}});
     }});
+    let officialLyrics;
+    Object.defineProperty(window, '__musicCloudLyrics', {value: (id, signal) =>
+        store && officialLyrics?.({songId: id, userId: store.getState().host.uid, lv: -1, kv: -1}, {signal})});
     Object.defineProperty(window, '__musicLyricPlayback', {value: () => {
         if (!store) return null;
         const state = store.getState(), playing = state.playing;
@@ -101,7 +104,9 @@
             progressId.split(/[_|]/, 1)[0] === id);
         const position = owner && howl._state === 'loaded' ? currentPosition() :
             matches ? lyricProgress.current : undefined;
-        return {id, kind: playing.resourceType, title: id ? (playing.curPlaying?.track?.name || playing.resourceTrackName || '') : '',
+        const track = playing.curPlaying?.track;
+        return {id, kind: playing.resourceType, title: id ? (track?.name || playing.resourceTrackName || '') : '',
+            cloud: Boolean(track?.privilege?.cloudSong && Number(track.songType) !== 0),
             stream: owner ? window.__musicStreamingId?.() : '',
             position: typeof position === 'string' && position.trim() ? Number(position) : position,
             advancing: playing.playingState === 2, controls: lyricControls(state)};
@@ -110,6 +115,7 @@
     Object.defineProperty(window, '__musicStreamStartPosition', {value: url =>
         pending?.phase === 'switching' && pending.url === sourceKey(url) &&
         pending.track === trackId(store.getState()) ? pending.position : undefined});
+    Object.defineProperty(window, '__musicStreamReplacement', {value: () => bindingPlayback?.replacement === true});
     const preference = state => {
         const quantity = state.setting.quantity || {};
         return find(state.host.isAnonymous ? quantity.listenAnon : quantity.listenReg) || find(quantity.listen);
@@ -266,8 +272,12 @@
         if (![play, pause, resume].every(method => typeof method === 'function')) return;
         audio.play = function (info) {
             const state = (store || tool?.app?._store)?.getState();
-            const request = playback = {id: String(info.songId), source: sourceKey(info.musicurl),
-                resource: state ? resourceId(state) : '', paused: state?.playing.playingState === 1};
+            const id = String(info.songId), source = sourceKey(info.musicurl);
+            const paused = state?.playing.playingState === 1;
+            const replacement = !paused && playback?.id !== id &&
+                /^https:\/\/[^/]+\.music\.126\.net\//.test(source) &&
+                !!window.__musicCanStreamSource?.(source, sourceTypes.get(source));
+            const request = playback = {id, source, replacement, paused, resource: state ? resourceId(state) : ''};
             bindingPlayback = request;
             try {
                 return Promise.resolve(play.apply(this, arguments)).then(result => {
@@ -297,6 +307,40 @@
     }
     function patchExports(module, source, overrides) {
         const exports = module.exports;
+        if (source.includes('namespace:"playing"') && Array.isArray(exports.default)) {
+            const model = exports.default.find(entry => entry?.[1] === 'playing');
+            if (typeof model?.[0] === 'function') {
+                const create = model[0];
+                model[0] = async function () {
+                    const playing = await create.apply(this, arguments);
+                    const setPlaying = playing?.effects?.setPlaying;
+                    if (typeof setPlaying !== 'function') return playing;
+                    playing.effects.setPlaying = function (action) {
+                        const next = action.payload?.trackIn?.resourceId;
+                        if (store && next && String(next) !== resourceId(store.getState()) &&
+                            action.payload.playingState === 2 && action.payload.fromType === 'call') {
+                            window.__musicStreamSwitch?.();
+                        }
+                        return setPlaying.apply(this, arguments);
+                    };
+                    return playing;
+                };
+            }
+        }
+        // The web player renders an empty error as a red cross with no message.
+        if (source.includes('cmd-toast-wrapper') && typeof exports.L?.create === 'function') {
+            const toast = exports.L, create = toast.create;
+            toast.create = function (options) {
+                const content = options?.content;
+                if (options?.type === 'error' && !options.icon &&
+                    (content == null || content === false || typeof content === 'string' && !content.trim())) {
+                    window.webkit?.messageHandlers?.playbackRecovery?.postMessage('{"event":"empty-error-toast"}');
+                    return;
+                }
+                return create.apply(this, arguments);
+            };
+            return;
+        }
         if (isProgressModule(source) && exports !== progressChannel &&
             exports.b?.getValue && exports.c?.getValue && exports.d?.next) {
             progressChannel = exports;
@@ -314,7 +358,10 @@
         }
         for (const value of Object.values(exports)) {
             if (!value) continue;
-            if (typeof value.getDispatch === 'function' && typeof value.getStore === 'function') tool = value;
+            if (typeof value.getDispatch === 'function' && typeof value.getStore === 'function') {
+                tool = value;
+                window.__musicCloudAttach?.(value);
+            }
             if (value instanceof Map) {
                 if (value.get('jymaster') === 4999000) value.set('vivid', 6999000);
                 if (value.get(4999000) === 'jymaster') value.set(6999000, 'vivid');
@@ -333,6 +380,25 @@
         if (source.includes('/api/song/enhance/player/url/v1') && typeof exports.Of === 'function') {
             const request = exports.Of;
             musicDetail = exports.Sf;
+            officialLyrics = exports.T;
+            if (source.includes('/api/cloudsearch/pc') && source.includes('/api/v3/song/detail'))
+                window.__musicCloudCatalogConnect?.(exports.V, exports.Yg);
+            async function fetchSource(params, options) {
+                const high = ['lossless', 'hires', 'jyeffect', 'jymaster', 'sky'].includes(params.level);
+                const signal = options?.signal;
+                let response;
+                if (nativeHandler) {
+                    try {
+                        response = await requestNative(params, signal);
+                    } catch (error) {
+                        if (signal?.aborted) throw error;
+                    }
+                }
+                if (response?.code !== 200 || !response.data?.some(item => item.url))
+                    response = await request({...params,
+                        encodeType: params.level === 'vivid' ? 'mp3' : high ? 'flac' : params.encodeType}, options);
+                return response;
+            }
             playerUrl = overrides.Of = async (params, options) => {
                 const input = Array.isArray(params.ids) ? params.ids : [params.ids];
                 const ids = input.flatMap(value => typeof value === 'string' ? [].concat(JSON.parse(value)) : [value]).map(String);
@@ -341,20 +407,7 @@
                 const prefetched = preload?.armed && preload.reply;
                 if (prefetched && ids.length === 1 && ids[0] === prefetched.song &&
                     params.level === prefetched.level && Date.now() < prefetched.expires) return prefetched.response;
-                const high = ['lossless', 'hires', 'jyeffect', 'jymaster', 'sky'].includes(params.level);
-                const signal = options && options.signal;
-                let response;
-                if (nativeHandler) {
-                    try {
-                        response = await requestNative(params, signal);
-                    } catch (error) {
-                        if (signal && signal.aborted) throw error;
-                    }
-                }
-                if (response?.code !== 200 || !response.data?.some(item => item.url)) {
-                    response = await request({...params,
-                        encodeType: params.level === 'vivid' ? 'mp3' : high ? 'flac' : params.encodeType}, options);
-                }
+                const response = await fetchSource(params, options);
                 for (const item of response && response.data || []) {
                     if (item.url) {
                         const url = sourceKey(item.url);
@@ -389,14 +442,24 @@
             const factory = factories[key];
             if (typeof factory !== 'function' || patched.has(factory)) continue;
             const source = factory.toString();
+            const batch = source.includes('onSelectChange') && source.includes('className:"track-viewer"') &&
+                (source.includes('/playlist/batch/') || source.includes('/cloudDisk/track/batch'));
             if (!source.includes('this.app._store.dispatch') && !source.includes('serverUsedId:"jymaster"') &&
+                !source.includes('namespace:"playing"') &&
+                !source.includes('cmd-toast-wrapper') &&
                 !source.includes('[[5999e3,"sky"]') && !source.includes('5999:"sky"') &&
                 !source.includes('/api/song/enhance/player/url/v1') && !source.includes('getCacheProgressPercent()') &&
-                !isProgressModule(source)) continue;
+                !isProgressModule(source) && !batch) continue;
             const wrapped = function (module, exports, require) {
                 const overrides = {};
-                const adapted = new Proxy(require, {get: (target, key) => key === 'd' ?
-                    (output, name, getter) => target.d(output, name, () => overrides[name] || getter()) : Reflect.get(target, key)});
+                const adapted = new Proxy(require, {
+                    apply(target, self, args) {
+                        const value = Reflect.apply(target, self, args);
+                        return batch ? window.__musicBatchRuntime?.(value) || value : value;
+                    },
+                    get: (target, key) => key === 'd' ?
+                        (output, name, getter) => target.d(output, name, () => overrides[name] || getter()) : Reflect.get(target, key)
+                });
                 factory.call(this, module, exports, adapted);
                 patchExports(module, source, overrides);
             };
@@ -425,7 +488,7 @@
     function originalQuality(playing) {
         const track = playing.curPlaying && playing.curPlaying.track;
         return playing.curPlaying && (playing.trackFileType === 'local' ||
-            track && track.privilege && track.privilege.cloudSong || /voice/i.test(playing.resourceType || ''));
+            track?.privilege?.cloudSong || /voice/i.test(playing.resourceType || ''));
     }
 
     function restriction(choice, state) {
@@ -518,7 +581,8 @@
         try {
             const response = await Promise.race([
                 playerUrl({ids: [JSON.stringify(Number(id))], level: choice.level,
-                    encodeType: 'mp3', immerseType: 'ste', trialMode: -1}, {skipLocalRpcCache: true, signal: ticket.controller.signal}),
+                    encodeType: 'mp3', immerseType: 'ste', trialMode: -1}, {
+                    skipLocalRpcCache: true, signal: ticket.controller.signal}),
                 new Promise((_, reject) => { checkTimer = setTimeout(() => reject(new Error('timeout')), 15000); })
             ]);
             if (pending !== ticket || trackId(store.getState()) !== id) return;
@@ -725,10 +789,13 @@
         row.appendChild(content);
         return row;
     }
-    function publishClock({detail: {howl, position, cacheProgress}}) {
+    function publishClock({detail: {howl, position, duration, cacheProgress}}) {
         if (!progressChannel || howl !== currentHowl() || progressChannel.c.getValue()?.inSeek) return;
         const state = store.getState(), id = trackId(state);
         if (!id || streamOwners.get(howl) !== resourceId(state)) return;
+        if (!state.playing.resourceDuration && !state.playing.resourceIsTryType && Number.isFinite(duration) && duration > 0) {
+            store.dispatch({type: 'playing/onUpdate', payload: {resourceDuration: Math.max(1, Math.floor(duration))}});
+        }
         // The site's seek gate can outlive the stream that opened it.
         // This tick comes from the playing stream and has no pending seek.
         if (progressChannel.b.getValue()) progressChannel.b.next(false);

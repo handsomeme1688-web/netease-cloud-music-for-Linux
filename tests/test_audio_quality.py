@@ -66,13 +66,14 @@ let detailVisible=false;
 class MutationObserver{constructor(fn){this.callback=fn;}observe(_,options){this.options=options;observers.push(this);}disconnect(){}}
 let state={host:{isPlusVip:true,isVinylVip:true,isAnonymous:false},configCenter:{},
  setting:{quantity:{listen:320,listenReg:320,listenAnon:192}},
- playing:{resourceTrackId:123,playId:1,resourcePlayingQuality:320,playingState:2,resourceType:'track',
+ playing:{resourceTrackId:123,playId:1,resourceDuration:120,resourcePlayingQuality:320,playingState:2,resourceType:'track',
  resourcePrivilege:{maxFreeBr:192},curPlaying:{track:{privilege:{maxSongBr:999000},available:[128,192,320,999,1999,3999,4999,5999]}}}};
 const actions=[],subscribers=[],requests=[],detailRequests=[],nativeMessages=[];
 const store={getState:()=>state,subscribe:fn=>(subscribers.push(fn),()=>{}),notify:()=>subscribers.forEach(fn=>fn()),
  dispatch:action=>{actions.push(action);
   if(action.type==='setting/updateQuantity')Object.assign(state.setting.quantity,action.payload);
   if(action.type==='playing/onLoadingSeekUpdate')Object.assign(state.playing,action.payload);
+  if(action.type==='playing/onUpdate')Object.assign(state.playing,action.payload);
   if(action.type==='playing/pause'){howl.paused=true;state.playing.playingState=1;}
   store.notify();return action;
  }};
@@ -87,6 +88,14 @@ const modules={},cache={};
 function requireModule(id){if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,requireModule);return m.exports;}
 requireModule.d=(exports,key,getter)=>Object.defineProperty(exports,key,{enumerable:true,get:getter});
 const factories={
+ playerModel:function(module,exports){
+  const model={namespace:"playing",effects:{setPlaying:action=>action.payload.trackIn.resourceId}};
+  exports.default=[[()=>Promise.resolve(model),'playing']];
+ },
+ toast:function(module,exports){
+  const wrapper='cmd-toast-wrapper';
+  exports.L={shown:[],create(opts){this.shown.push(opts);}};
+ },
  tool:function(module,exports){exports.a={app:{_store:store},getStore(){return this.app._store.getState();},getDispatch(){return this.app._store.dispatch;}};},
  api:function(module,exports,require){const endpoint='/api/song/enhance/player/url/v1';let request;require.d(exports,'Of',()=>request);require('consumer');request=(params,options)=>new Promise((resolve,reject)=>requests.push({params,options,resolve,reject}));exports.Sf=params=>new Promise((resolve,reject)=>detailRequests.push({params,resolve,reject}));},
  consumer:function(module,exports,require){exports.api=require('api');},
@@ -199,6 +208,28 @@ store.subscribe(()=>updates++);
         self.assertEqual(self.evaluate("lyricRequests.length").to_int32(), 2)
         self.snapshot('state.playing.resourceTrackId=null;window.__musicDesktopLyrics.setVisible(true);')
         self.assertEqual(self.evaluate("lyricMessages.filter(m=>m.event==='track').slice(-1)[0].id").to_string(), "")
+
+    def test_cloud_sync_writes_only_verified_unlinked_recordings(self):
+        self.evaluate("""
+window.addEventListener('ncm-cloud-match-write', event=>nativeMessages.push(JSON.parse(event.detail)));
+""")
+        self.evaluate((Path(__file__).resolve().parents[1] / 'assets/cloud-catalog.js').read_text())
+        self.snapshot("""
+const candidate={id:456,name:'Song',artists:[{name:'Artist'}],duration:90000,songType:0};
+const service=window.__musicCloudSync;
+window.__musicCloudCatalogConnect(async()=>({result:{songs:[]}}),async()=>[candidate]);
+const origin={id:234,name:'Song - Artist [456]',duration:90000,songType:1};
+let synced, skipped, linked, signedOut;
+service.synchronize({songId:234,origin},'123',()=>true).then(value=>synced=value);
+service.synchronize({songId:235,origin:{...origin,id:235,duration:120000}},'123',()=>true).then(value=>skipped=value);
+service.synchronize({songId:456,origin:candidate,matchType:'matched'},'123',()=>true).then(value=>linked=value);
+service.synchronize({songId:237,origin:{...origin,id:237}},'123',()=>false).then(value=>signedOut=value);
+""")
+        messages = json.loads(self.evaluate("JSON.stringify(nativeMessages)").to_string())
+        self.assertEqual(messages, [{'id': 1, 'userId': '123', 'cloudId': '234', 'catalogId': '456'}])
+        self.assertTrue(self.evaluate('skipped==="skipped" && linked==="linked" && signedOut==="skipped"').to_boolean())
+        self.snapshot('window.__musicCloudMatchReply(1,200);')
+        self.assertEqual(self.evaluate('synced').to_string(), 'matched')
 
     def test_desktop_controls_can_start_restored_queue_without_audio(self):
         self.evaluate('''
@@ -443,6 +474,37 @@ send(nextId,'tick',2.1,true);
         result = self.snapshot("requireModule('consumer').api.Of({ids:['123'],level:'jymaster',encodeType:'mp3'});")
         self.assertEqual(result['requests'][0]['encodeType'], 'flac')
 
+    def test_cloud_buffer_resume_restores_clock_and_duration_without_reloading(self):
+        self.setup_audio_transport()
+        self.evaluate('''
+const song={}, channel=requireModule('progress');
+const playEvents=[];
+state.playing.curPlaying.track.privilege.cloudSong = 1;
+window.__musicStreamingHowl(song,{autoplay:true,onplay:()=>playEvents.push(song.seek())},'https://m10.music.126.net/cloud.FLAC');
+const id=window.__musicStreamingId();
+const send=(event,position,playing,buffering)=>window.__musicStreamEvent(
+ id,event,{position,duration:120,bytes:10,total:20,playing,buffering});
+send('load',0,false,true);
+send('state',0,true,false);
+send('tick',35,true,false);
+send('tick',35,true,true);
+send('state',35,false,true);
+Object.assign(state.playing,{resourceDuration:0});
+channel.d.next({current:0});
+channel.b.next(true);
+send('tick',35,false,false);
+''')
+        self.assertEqual(self.evaluate('channel.d.getValue().current').to_int32(), 0)
+        self.evaluate("send('state',35,true,false);send('tick',36,true,false);")
+        self.assertEqual(self.evaluate('JSON.stringify(playEvents)').to_string(), '[0,35]')
+        self.assertEqual(self.evaluate('state.playing.resourceDuration').to_int32(), 120)
+        self.assertEqual(self.evaluate('channel.d.getValue().current').to_int32(), 36)
+        self.assertFalse(self.evaluate('channel.b.getValue()').to_boolean())
+        self.assertEqual(self.evaluate("streamMessages.filter(m=>m.event==='load').length").to_int32(), 1)
+        self.evaluate("send('tick',36,true,true);song.pause();send('state',36,true,false);")
+        self.assertEqual(self.evaluate('playEvents.length').to_int32(), 2)
+        self.assertFalse(self.evaluate('song.playing()').to_boolean())
+
     def setup_audio_transport(self):
         self.evaluate(r'''
 const streamMessages=[];
@@ -476,6 +538,42 @@ const playCount=()=>streamMessages.filter(message=>message.event==='play').lengt
         self.snapshot('resume();')
         self.assertEqual(self.evaluate('playCount()').to_int32(), 1)
         self.assertEqual(self.evaluate('state.playing.playingState').to_int32(), 2)
+
+    def test_cloud_flac_uses_stream_before_download_completes(self):
+        self.setup_audio_transport()
+        self.snapshot("""
+const cloudUrl = 'https://m703.music.126.net/cloud-track';
+state.playing.curPlaying.track.privilege.cloudSong = 1;
+requireModule('api').Of({ids:['123'],level:'lossless'}).then(() =>
+    audio.play({songId:123,musicurl:cloudUrl}));
+requests[0].resolve({code:200,data:[{id:123,url:cloudUrl,type:'FLAC',level:'lossless'}]});
+""")
+        self.assertTrue(self.evaluate("streamMessages.some(m=>m.event==='load' && m.url===cloudUrl)").to_boolean())
+        self.snapshot('loaded();')
+        self.assertEqual(self.evaluate('playCount()').to_int32(), 1)
+
+    def test_only_empty_error_toasts_are_ignored(self):
+        self.snapshot("""
+const toast=requireModule('toast').L;
+for(const content of [undefined,'','  ']) toast.create({type:'error',content});
+toast.create({type:'error',content:'加载失败'});
+toast.create({type:'loading',content:''});
+""")
+        self.assertEqual(self.evaluate('toast.shown.length').to_int32(), 2)
+        self.assertEqual(self.evaluate('toast.shown[0].content').to_string(), '加载失败')
+
+    def test_switch_only_marks_playing_a_different_track(self):
+        self.setup_audio_transport()
+        self.snapshot("""
+begin();loaded();
+requireModule('playerModel').default[0][0]().then(({effects})=>{
+  const select=(resourceId,playingState,fromType)=>effects.setPlaying({payload:{trackIn:{resourceId},playingState,fromType}});
+  select(123,2,'call');
+  select(456,1,'call');
+  select(456,2,'call');
+});
+""")
+        self.assertEqual(self.evaluate("streamMessages.filter(m=>m.event==='switch').length").to_int32(), 1)
 
     def test_resume_during_load_permits_one_start(self):
         self.setup_audio_transport()

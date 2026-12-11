@@ -10,8 +10,11 @@
     const post = (id, event, value, url, position) =>
         handler.postMessage(JSON.stringify({id, event, value, url, position}));
     const formats = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'wav']);
-    const canStream = (source, format) => formats.has(format ||
-        /\.([^./?#]+)$/.exec(source.split(/[?#]/, 1)[0])?.[1].toLowerCase());
+    const canStream = (source, format) => {
+        const kind = (typeof format === 'string' && format) ||
+            /\.([^./?#]+)$/.exec(source.split(/[?#]/, 1)[0])?.[1];
+        return formats.has(kind?.toLowerCase());
+    };
     Object.defineProperty(window, '__musicCanStreamSource', {value: canStream});
 
     function adapt(howl, options, source) {
@@ -19,7 +22,7 @@
         let id;
         const handlers = new Map();
         let position = 0, duration = 0, bytes = 0, total = 0, wanted = false;
-        let started = false, prefetch = false, volume = options.volume ?? 1, muted = !!options.mute;
+        let started = false, resuming = false, prefetch = false, volume = options.volume ?? 1, muted = !!options.mute;
         let rate = options.rate || 1, loaded = false, earlyEnd = false, lastProgress, canMix;
         const on = (name, fn, once) => {
             if (typeof fn === 'function') {
@@ -55,7 +58,7 @@
         };
         const accept = (event, state) => {
             if (event === 'error') {
-                wanted = started = false;
+                wanted = started = resuming = false;
                 if (active && active.id === id) active = null;
                 howl._state = 'unloaded';
                 progress(false);
@@ -73,8 +76,13 @@
                 if (rate !== 1) post(id, 'rate', rate);
                 emit('load');
             }
-            if (state.playing && wanted && !started) {
+            if (started && wanted && state.buffering) resuming = true;
+            const advancing = loaded && wanted && state.playing && !state.buffering;
+            const recovered = advancing && resuming;
+            if (advancing && (!started || resuming)) {
                 started = true;
+                resuming = false;
+                // Restart the site's progress timer when audio leaves buffering.
                 emit('play');
             }
             if (event === 'seek') emit('seek');
@@ -90,14 +98,13 @@
                 earlyEnd = true;
             }
             if (event === 'advance' || event === 'end' && !earlyEnd) {
-                wanted = started = false;
+                wanted = started = resuming = false;
                 emit('end');
             }
             // Once loaded, seek buffering belongs to the playback state.
             progress(!loaded);
-            if (event === 'tick' && loaded && wanted && state.playing && !state.buffering &&
-                position > 0 && position !== previousPosition) {
-                report('clock', {howl, position, cacheProgress: total ? Math.min(1, bytes / total) : 0});
+            if (wanted && advancing && (recovered || event === 'tick' && position > 0 && position !== previousPosition)) {
+                report('clock', {howl, position, duration, cacheProgress: total ? Math.min(1, bytes / total) : 0});
             }
             if (!prefetch && !state.transitioning && started && wanted && total && bytes >= total) {
                 prefetch = true;
@@ -117,7 +124,7 @@
                 if (howl._state !== 'unloaded') return howl;
                 id = Date.now().toString(36) + '-' + (++nextId);
                 position = duration = bytes = total = 0;
-                loaded = wanted = started = earlyEnd = prefetch = false;
+                loaded = wanted = started = resuming = earlyEnd = prefetch = false;
                 lastProgress = canMix = undefined;
                 howl._buffering = false;
                 active = {id, howl, accept, prepare(url, duration, valid) {
@@ -141,23 +148,23 @@
             },
             pause() {
                 const notify = wanted;
-                wanted = started = false;
+                wanted = started = resuming = false;
                 post(id, 'pause');
                 if (notify) emit('pause');
                 return howl;
             },
             stop() {
-                wanted = started = false;
+                wanted = started = resuming = false;
                 position = 0;
                 post(id, 'stop');
                 emit('stop');
                 return howl;
             },
             unload() {
-                wanted = started = false;
+                wanted = started = resuming = false;
                 howl._state = 'unloaded';
                 if (active && active.id === id) active = null;
-                post(id, 'unload');
+                post(id, 'unload', window.__musicStreamReplacement?.());
                 progress(false);
                 return null;
             },
@@ -195,6 +202,7 @@
         __musicStreamingHowl: {value: adapt},
         __musicStreamingActive: {value: () => active && active.howl},
         __musicStreamingId: {value: () => active && active.id},
+        __musicStreamSwitch: {value: () => { if (active) post(active.id, 'switch'); }},
         __musicPrepareTransition: {value: (howl, url, duration, valid) => {
             if (active && active.howl === howl) active.prepare(url, duration, valid);
         }},

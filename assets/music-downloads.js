@@ -29,13 +29,28 @@
         .ncm-download-toggle:hover,.ncm-download-toggle[aria-expanded="true"]{background:#8882}
         .ncm-download-toggle.is-running::after{content:'';position:absolute;inset:auto 3px 1px;height:2px;
             background:#ff465b;border-radius:2px;transform:scaleX(var(--download-fraction,0));transform-origin:left}
-        .ncm-download-popover{position:fixed;z-index:2147483646;box-sizing:border-box;width:min(284px,calc(100vw - 24px));
+        .ncm-download-popover{position:fixed;z-index:2147483646;box-sizing:border-box;width:min(330px,calc(100vw - 24px));
             padding:12px 14px;border:1px solid #8883;border-radius:11px;box-shadow:0 4px 22px #0003;
             background:#f9fafb;color:#303642;max-height:calc(100vh - 24px);overflow:auto;
             font:inherit;font-size:13px;line-height:1.45;text-align:start}
         .ncm-download-popover[hidden],.ncm-download-popover [hidden]{display:none!important}
         .ncm-download-popover strong{font-weight:650}
         .ncm-download-summary{overflow-wrap:anywhere;white-space:pre-line;margin-block:7px}
+        .ncm-download-transfers:empty,.ncm-download-results:empty{display:none}
+        .ncm-download-transfer,.ncm-download-result{border-top:1px solid #8883;padding-block:6px}
+        .ncm-download-transfer span,.ncm-download-result{white-space:pre-line;overflow-wrap:anywhere}
+        .ncm-download-queue{max-height:min(270px,38vh);overflow-y:auto;overscroll-behavior:contain;
+            overflow-anchor:none;border-block:1px solid #8883;margin-block:6px}
+        .ncm-download-queue::-webkit-scrollbar{width:9px}
+        .ncm-download-queue::-webkit-scrollbar-track{background:#8882;border-radius:8px}
+        .ncm-download-queue::-webkit-scrollbar-thumb{background:#8888;border:2px solid transparent;
+            background-clip:padding-box;border-radius:8px}
+        .ncm-download-waiting{position:relative;margin:0;padding:0;list-style:none}
+        .ncm-download-waiting li{position:absolute;inset-inline:0;height:44px;box-sizing:border-box;
+            padding:4px 8px;display:grid;align-content:center;border-bottom:1px solid #8882}
+        .ncm-download-waiting li:nth-child(even){background:#8881}
+        .ncm-download-waiting span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .ncm-download-waiting span+span{font-size:12px;opacity:.72}
         .ncm-download-meter{display:flex;gap:8px;align-items:center;margin-block:7px}
         .ncm-download-meter progress{appearance:none;flex:1;min-width:0;height:4px;border:0;border-radius:4px;overflow:hidden}
         .ncm-download-meter progress::-webkit-progress-bar{background:#8883}
@@ -70,19 +85,31 @@
     panel.setAttribute('aria-labelledby', 'ncm-download-title');
     panel.innerHTML = `<strong id="ncm-download-title">下载</strong>
         <div class="ncm-download-summary"></div>
-        <div class="ncm-download-meter"><progress max="1" aria-label="下载进度"></progress><output></output></div>
+        <div class="ncm-download-transfers"></div>
+        <div class="ncm-download-queue" tabindex="0" role="region" aria-label="待下载队列" hidden>
+            <ol class="ncm-download-waiting"></ol>
+        </div>
+        <div class="ncm-download-results"></div>
         <button type="button" class="ncm-download-current">下载当前歌曲</button>
-        <button type="button" class="ncm-download-cancel">取消下载</button>`;
+        <button type="button" class="ncm-download-cancel">取消全部</button>`;
     document.body.appendChild(panel);
     const summary = panel.querySelector('.ncm-download-summary');
-    const meter = panel.querySelector('.ncm-download-meter');
-    const progress = meter.querySelector('progress');
-    const output = meter.querySelector('output');
+    const transfers = panel.querySelector('.ncm-download-transfers');
+    const queue = panel.querySelector('.ncm-download-queue');
+    const waiting = panel.querySelector('.ncm-download-waiting');
+    const results = panel.querySelector('.ncm-download-results');
+    const rowTemplate = document.createElement('template');
+    rowTemplate.innerHTML = '<div class="ncm-download-transfer"><span></span>' +
+        '<div class="ncm-download-meter"><progress max="1" aria-label="下载进度"></progress><output></output></div></div>';
     const start = panel.querySelector('.ncm-download-current');
     const cancel = panel.querySelector('.ncm-download-cancel');
     let anchor = null;
     let job = null;
+    let recent = '';
+    const rowHeight = 44;
+    let revision = 0, queueSize = 0, queueOffset = -1;
     let downloaded = new Set();
+    const downloadKey = action => action.startsWith('track:') ? action.slice(6) : action;
 
     function visibleToggleRect(button) {
         const rect = button?.getBoundingClientRect();
@@ -105,27 +132,85 @@
     }
     function showPanel(open) {
         if (panel.hidden === open) panel.hidden = !open;
-        if (open) positionPanel();
+        if (open) {
+            positionPanel();
+            requestWaitingRows();
+        }
         else {
             anchor = null;
             for (const button of toggles) button.setAttribute('aria-expanded', 'false');
         }
     }
-    function drawJob() {
-        const fraction = Math.max(0, Math.min(1, job?.fraction || 0));
-        const running = !!job?.running;
-        const message = job?.message || '暂无下载任务';
+    function requestWaitingRows() {
+        if (panel.hidden || !queueSize) return;
+        const offset = Math.max(0, 20 * Math.floor(queue.scrollTop / (20 * rowHeight)) - 5);
+        if (offset === queueOffset) return;
+        queueOffset = offset;
+        handler.postMessage(`page:${revision}:${offset}`);
+    }
+    queue.addEventListener('scroll', requestWaitingRows, {passive:true});
+    window.updateMusicDownloadQueue = (version, count) => {
+        revision = version;
+        queueSize = count;
+        queueOffset = -1;
+        queue.hidden = !count;
+        waiting.style.height = (count * rowHeight) + 'px';
+        if (!count) waiting.replaceChildren();
+        requestWaitingRows();
+        positionPanel();
+    };
+    window.updateWaitingMusicDownloads = (version, offset, rows) => {
+        if (version !== revision || offset !== queueOffset) return;
+        const items = rows.map(([title, artist], index) => {
+            const row = document.createElement('li');
+            row.style.top = ((offset + index) * rowHeight) + 'px';
+            row.setAttribute('aria-posinset', offset + index + 1);
+            row.setAttribute('aria-setsize', queueSize);
+            const name = document.createElement('span');
+            name.textContent = name.title = title;
+            row.append(name);
+            if (artist) {
+                const performer = document.createElement('span');
+                performer.textContent = performer.title = artist;
+                row.append(performer);
+            }
+            return row;
+        });
+        waiting.replaceChildren(...items);
+    };
+    function drawJob(notice) {
+        const active = job?.jobs || [];
+        const running = active.length > 0 || job?.waiting > 0;
+        const message = notice || job?.message || '暂无下载任务';
         if (summary.textContent !== message) summary.textContent = message;
-        const percent = Math.floor(fraction * 100) + '%';
-        if (output.textContent !== percent) output.textContent = percent;
-        progress.value = fraction;
-        meter.hidden = !running && fraction !== 1;
+        active.forEach(({message, fraction, cancelling}, index) => {
+            if (!transfers.children[index]) transfers.append(rowTemplate.content.firstElementChild.cloneNode(true));
+            const [label, meter] = transfers.children[index].children;
+            const [progress, output] = meter.children;
+            const status = cancelling ? '正在取消 · ' + message : message;
+            if (label.textContent !== status) label.textContent = status;
+            progress.value = fraction;
+            const percent = Math.floor(fraction * 100) + '%';
+            if (output.textContent !== percent) output.textContent = percent;
+        });
+        while (transfers.children.length > active.length) transfers.lastElementChild.remove();
+        const history = job?.recent || [];
+        const fingerprint = JSON.stringify(history);
+        if (recent !== fingerprint) {
+            recent = fingerprint;
+            results.replaceChildren(...history.slice().reverse().map(message => {
+                const row = document.createElement('div');
+                row.className = 'ncm-download-result';
+                row.textContent = message;
+                return row;
+            }));
+        }
         cancel.hidden = !running;
-        cancel.disabled = !!job?.cancelling;
-        start.hidden = running;
+        cancel.disabled = !job?.waiting && active.every(task => task.cancelling);
+        const total = active.reduce((sum, task) => sum + task.fraction, 0);
         for (const button of toggles) {
             button.classList.toggle('is-running', running);
-            button.style.setProperty('--download-fraction', String(fraction));
+            button.style.setProperty('--download-fraction', String(active.length ? total / active.length : 0));
         }
     }
     window.updateMusicDownloadJob = (state, reveal) => {
@@ -136,7 +221,7 @@
     };
     function drawRows() {
         for (const button of document.querySelectorAll('button.ncm-track-download')) {
-            const saved = downloaded.has(button.dataset.ncmDownload?.slice(6));
+            const saved = downloaded.has(downloadKey(button.dataset.ncmDownload || ''));
             button.classList.toggle('ncm-is-downloaded', saved);
             const label = saved ? '已下载' : '下载这首歌';
             if (button.title !== label) {
@@ -191,13 +276,15 @@
         close();
         let payload;
         try { payload = JSON.parse(event.detail); } catch (_) { return; }
-        if (!payload || !['track', 'playlist'].includes(payload.kind) ||
+        if (!payload || !['track', 'cloud', 'playlist'].includes(payload.kind) ||
             !/^[1-9]\d{0,15}$/.test(payload.id) || !Number.isFinite(payload.x) || !Number.isFinite(payload.y)) return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'ncm-download-action';
-        button.textContent = payload.kind === 'track' ? '下载这首歌' : '下载整张歌单';
+        button.textContent = payload.kind === 'cloud' ? '下载网盘原文件' :
+            payload.kind === 'track' ? '下载这首歌' : '下载整张歌单';
         button.dataset.ncmDownload = payload.kind + ':' + payload.id;
+        button.dataset.ncmDownloadTitle = typeof payload.title === 'string' ? payload.title : '';
 
         function attachToSiteMenu() {
             const siteMenu = [...document.querySelectorAll('ul.cmd-dropdown-menu')]
@@ -223,7 +310,7 @@
             menu.style.left = Math.max(4, Math.min(innerWidth - rect.width - 4, payload.x)) + 'px';
             menu.style.top = Math.max(4, Math.min(innerHeight - rect.height - 4, payload.y)) + 'px';
         }
-        if (payload.kind === 'track') {
+        if (payload.kind !== 'playlist') {
             observer = new MutationObserver(attachToSiteMenu);
             observer.observe(document.body, {subtree: true, childList: true, attributes: true,
                 attributeFilter: ['class', 'style', 'hidden']});
@@ -239,7 +326,7 @@
     document.addEventListener('click', event => {
         const button = event.target instanceof Element && event.target.closest(
             '.ncm-download-action, .ncm-playlist-download, .ncm-track-download, .ncm-download-toggle, ' +
-            '.ncm-download-current, .ncm-download-cancel');
+            '.ncm-download-current, .ncm-download-cancel, .ncm-batch-download');
         if (!event.isTrusted || !button) return;
         event.preventDefault();
         event.stopPropagation();
@@ -251,14 +338,21 @@
             if (!panel.hidden) handler.postMessage('read');
         } else if (button === cancel) {
             handler.postMessage('cancel');
+        } else if (button.classList.contains('ncm-batch-download')) {
+            const action = button.dataset.ncmBatchDownload;
+            if (!button.disabled && action && /^(track|cloud)-batch:/.test(action))
+                handler.postMessage(action);
         } else {
             const action = button.dataset.ncmDownload;
-            if (!/^(track|playlist):[1-9]\d{0,15}$/.test(action)) {
-                window.updateMusicDownloadJob({message:button === start ? '请先播放一首歌曲' : '暂未识别此歌曲'}, true);
-            } else if (!job?.running && action.startsWith('track:') && downloaded.has(action.slice(6))) {
-                window.updateMusicDownloadJob({message:'所选音质已下载', fraction:1}, true);
+            if (!/^(track|cloud|playlist):[1-9]\d{0,15}$/.test(action)) {
+                drawJob(button === start ? '请先播放一首歌曲' : '暂未识别此歌曲');
+                showPanel(true);
+            } else if (downloaded.has(downloadKey(action))) {
+                drawJob(action.startsWith('cloud:') ? '网盘原文件已下载' : '所选音质已下载');
+                showPanel(true);
             } else {
-                handler.postMessage(action);
+                const title = button.dataset.ncmDownloadTitle?.slice(0, 120);
+                handler.postMessage(title ? JSON.stringify({action, title}) : action);
             }
         }
     }, true);
