@@ -5,23 +5,23 @@ Origin: NetEase Cloud Music for Linux
 Label: NetEase Cloud Music for Linux
 Suite: ./
 Codename: ./
-Date: Tue, 08 Dec 2026 09:16:01 +0000
+Date: Fri, 11 Dec 2026 06:05:42 +0000
 Acquire-By-Hash: yes
 Description: NetEase Cloud Music packages for Debian and Ubuntu
 SHA256:
- ce64aec685b4897f0d614e05e52428479c9d404fb7f625ebe9a62886bd5d6ed1 1211 Packages
- cfb3cbc7414e82008700308fb8360097a24271b90913565bb5c97e05c2ba66c0 734 Packages.gz
+ b9b0537c1fcbe117b606bc87f3a9a70ac05d3cc5c4879bfcfce23eebbd6cb013 1211 Packages
+ 8cd8a3d2103c0dba74ac09077f7d6028ea402cf0e89952b143bf084221a5b81e 737 Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQGzBAEBCAAdFiEE2FB1RosFZQlWS3jZ+FJw+Ulh+zsFAmsXytEACgkQ+FJw+Ulh
-+ztvLAwAkSODZzdp6uYMpicMF7gvpiE4Eq6s6xFxccTNgfiPeCyPwsU8qJgCww3Q
-+qt/29lbfXgjWyDIhf8daEqX3pxdnS+JmI1Ne0scgJhgMh3evVjQxaNcQNWJ+4Z9
-c2UywMmqH0CWF1t/cZ3uJ8cArQfwlFecucurS+LvRKWsuVeqqYEXfoZolO8PqrK7
-gJhC8kT64kJ31VSwfiT4H835T2BjkFuzdwMYbv+N1PySahrIAwXXEgvKjcVb7nrZ
-ZII2i/ShZR+XSKOXGtjcGIM+BWd+ttaY2punCSMWmL694AmHhB5vv9VUnFtoJk1F
-na/5VNvwPFbXP6jZU85E+gzceDzml1Nrq7QbtsvYKs/6vG+xiVmaqZRi+AhjqsQ4
-HCnckcWHIOu+7F2QQNb4ui20bSuQbw7rTJgq8vxh6AArkzN1cGvgtz7+bHpY6Yj4
-GaPXHNcrHG9axsR27j3tKQk2ODeTiWQVWWDtvCdpM6EYFkEndALekpjkJ0DNhIl2
-rqheZxBz
-=STsg
+iQGzBAEBCAAdFiEE2FB1RosFZQlWS3jZ+FJw+Ulh+zsFAmsbkrYACgkQ+FJw+Ulh
++ztzOAv/RZGJv9M60rYP12h4Ypr//k+VwJSZKQP19Ub5if9mGqUCB7zr0TfTsjpk
+bnASaDAo6BAgk7HUlQQKjxcO923QLJ57CNz0lkgMG48TwPkSqDtht3xbc1tIjn8Y
+kGLAw6kbKPaxG+3tmY5ULi/Mn4HJFI+QuyGsB2qRjhkzFyIfKfjVq2yxkk6zN4aX
+dxlM5P2UKMrabPGbm5VeIOEjNcjvWi2zezPWsUIqFHoHd37dUGsnKRNInHhCZMbF
+IiyIg+V6ewQc4iF2gPakwVSoDuG1Es27FygmZitHA0ihjny9QbXwm6BC7aa+Etgo
+oVbBRYvAEX+LgdulDZC+kFmQGjUK2zEj4mgxL7TK122aokumvlBczOj/RWC6hGKQ
+6zHmcqwzGoS7b59mdrtjv34SvNIUXKqE+VoUyNVDItt1FSnAvX2f+8HbvZNu/uHw
+XNv7tL3ruNOWq9G9rWRIw8IQdhjo1kcljWJN225n+AbiftYu2qJjxD0NhPFkLKIY
+Dv9E0Kms
+=y3+T
 -----END PGP SIGNATURE-----
