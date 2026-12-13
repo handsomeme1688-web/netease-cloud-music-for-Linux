@@ -23,12 +23,21 @@ output_dir=$(cd -- "$output_dir" && pwd)
 build_dir=$(mktemp -d -t netease-cloud-music-build.XXXXXXXX)
 trap 'rm -rf -- "$build_dir"' EXIT
 stage="$build_dir/package"
-install -d "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/share/doc/$package_name"
+docs="$stage/usr/share/doc/$package_name"
+install -d "$stage/DEBIAN" "$stage/usr/bin" "$docs"
 install -m 0644 "$source_dir/packaging/control" "$stage/DEBIAN/control"
 install -m 0755 "$source_dir/packaging/netease-cloud-music" "$stage/usr/bin/netease-cloud-music"
 install_music_files "$stage/usr/share/netease-cloud-music" "$stage/usr/share"
 install -m 0644 "$source_dir/packaging/$app_id.desktop" "$stage/usr/share/applications/"
-install -m 0644 "$source_dir/README.md" "$stage/usr/share/doc/$package_name/README.zh-CN.md"
+install -m 0644 "$source_dir/README.md" "$docs/README.zh-CN.md"
+install -m 0644 "$source_dir/README.en.md" "$source_dir/NOTICE" "$docs/"
+install -m 0644 "$source_dir/LICENSE" "$docs/copyright"
+# Keep document links useful without shipping a second copy of the website.
+homepage=$(sed -n 's/^Homepage: //p' "$stage/DEBIAN/control")
+sed -i -e "s|website/static/|${homepage}static/|g" \
+  -e "s|assets/netease-cloud-music-512.png|${homepage}static/icon.png|g" \
+  -e 's|](\([a-z_]*\.py\))|](../../netease-cloud-music/\1)|g' \
+  -e 's/href="README.md"/href="README.zh-CN.md"/g; s/LICENSE/copyright/g' "$docs"/README.*.md
 installed_size=$(du -sk -- "$stage/usr" | cut -f1)
 printf 'Installed-Size: %s\n' "$installed_size" >> "$stage/DEBIAN/control"
 
@@ -38,9 +47,9 @@ dpkg-deb -Zgzip --root-owner-group --build "$stage" "$deb_path"
 
 archive_root="$build_dir/netease-cloud-music-$version"
 install -d "$archive_root"
-cp -R -- "${app_sources[@]}" "$source_dir/assets" "$source_dir/packaging" \
+cp -R -- "${app_sources[@]}" "$source_dir"/{assets,packaging,website} \
   "$source_dir/build-package.sh" "$source_dir/install.sh" "$source_dir/install-dependencies.sh" \
-  "$source_dir/uninstall.sh" "$source_dir/README.md" "$source_dir/.gitignore" "$archive_root/"
+  "$source_dir/uninstall.sh" "$source_dir"/{README.md,README.en.md,LICENSE,NOTICE,.gitignore} "$archive_root/"
 install -d "$archive_root/tests"
 install -m 0644 "$source_dir/tests/"*.py "$archive_root/tests/"
 install -d "$archive_root/.github/workflows"

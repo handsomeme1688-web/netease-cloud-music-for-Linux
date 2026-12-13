@@ -42,6 +42,9 @@ class DesktopInstallTests(unittest.TestCase):
             self.assertTrue(all(icon.is_file() for icon in installed))
             self.assertEqual(run(launcher, "--version").strip(), VERSION)
             script = data / "netease-cloud-music/app/app.py"
+            notices = [script.parent / name for name in ("LICENSE", "NOTICE")]
+            for notice in notices:
+                self.assertEqual(notice.read_bytes(), (ROOT / notice.name).read_bytes())
             self.assertIn(f'Exec=/usr/bin/python3 "{str(script).replace("%", "%%")}"',
                           desktop.read_text().splitlines())
 
@@ -50,5 +53,5 @@ class DesktopInstallTests(unittest.TestCase):
             run("bash", "install.sh")
             run("bash", "uninstall.sh")
             self.assertEqual(legacy.read_text(), other)
-            for path in (desktop, launcher, script, *installed):
+            for path in (desktop, launcher, script, *installed, *notices):
                 self.assertFalse(path.exists(), path)

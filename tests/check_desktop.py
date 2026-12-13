@@ -20,6 +20,7 @@ DESKTOP = APP_ID + ".desktop"
 def check_launcher():
     info = Gio.DesktopAppInfo.new(DESKTOP)
     assert info and info.should_show()
+    assert any(label in info.get_name() for label in ("第三方", "Unofficial"))
     assert info.get_filename() == "/usr/share/applications/" + DESKTOP
     subprocess.run(["desktop-file-validate", info.get_filename()], check=True)
     assert info.get_commandline() == "/usr/bin/netease-cloud-music"
