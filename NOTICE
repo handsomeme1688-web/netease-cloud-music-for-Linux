@@ -1,0 +1,14 @@
+NetEase Cloud Music for Linux
+
+The MIT license in LICENSE covers the original code and documentation of
+this project. NetEase Cloud Music is a service of NetEase. Its name, logo,
+the web player interface and any music, artwork or other third-party content
+shown in screenshots remain the property of their respective rights holders.
+The license for this project does not grant rights to those materials.
+
+The application icons in assets/ and website/static/icon.png incorporate
+the NetEase Cloud Music logo from
+https://p3.music.126.net/9z9CeujRSPOPm7Rq2DFw_g==/6674035581283071.jpg
+
+This independent, unofficial client is maintained by the community.
+https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux
