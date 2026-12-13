@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 480">
+  <title>Sunset Sessions · Linux Edition</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e72727"/><stop offset=".72" stop-color="#ff663a"/>
+    </linearGradient>
+    <linearGradient id="fold">
+      <stop stop-color="#300" stop-opacity=".33"/><stop offset=".025" stop-color="#fff" stop-opacity=".14"/>
+      <stop offset=".037" stop-color="#300" stop-opacity=".12"/><stop offset=".05" stop-opacity="0"/>
+      <stop offset=".986" stop-opacity="0"/><stop offset="1" stop-opacity=".24"/>
+    </linearGradient>
+    <filter id="paper" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".84" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <path id="wave" d="M-40 286 Q26 188 130 263 T324 279 Q419 203 530 289" />
+    <g id="strata">
+      <use xlink:href="#wave"/><use xlink:href="#wave" y="5"/><use xlink:href="#wave" y="10"/>
+      <use xlink:href="#wave" y="15"/><use xlink:href="#wave" y="20"/><use xlink:href="#wave" y="25"/>
+    </g>
+    <path id="bird" d="M0 2Q6 -1 12 4Q14 -1 24 -3Q16 1 13 7L11 7Q7 3 0 2"/>
+    <pattern id="code" width="21" height="20" patternUnits="userSpaceOnUse">
+      <path stroke="#ffead6" stroke-width="2" d="M1 0V20M4 0V20M12 0V20M18 0V20"/>
+      <path stroke="#ffead6" d="M8 0V20M14 0V20M20 0V20"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H480V480H0z"/>
+  <circle fill="#ffeed2" cx="291" cy="202" r="111"/>
+  <path fill="#ff9264" d="M0 190Q63 165 115 196T240 224T349 221Q419 174 480 190V400H0Z"/>
+  <path fill="#f45b39" d="M0 194Q68 180 156 225T299 241T416 206T480 210V390H0Z"/>
+  <path fill="#d93429" d="M0 204Q64 167 156 226T333 244Q436 190 480 227V400H0Z"/>
+  <path fill="#a51b20" d="M0 218Q49 176 168 250Q251 309 353 246T480 229V390H0Z"/>
+  <path fill="#661923" d="M0 215C110 176 195 346 313 286S434 220 480 235V400H0Z"/>
+  <path fill="#1c1a20" d="M-40 286Q26 188 130 263T324 279Q419 203 530 289V490H-40Z"/>
+  <g fill="none" stroke="#ff7651" stroke-width="1.35">
+    <use xlink:href="#strata"/>
+    <use xlink:href="#strata" y="30" opacity=".94"/>
+    <use xlink:href="#strata" y="60" opacity=".83"/>
+    <use xlink:href="#strata" y="90" opacity=".73"/>
+    <use xlink:href="#strata" y="120" opacity=".58"/>
+  </g>
+  <path fill="#1c1a20" d="M-5 298C143 369 217 266 359 312Q428 338 490 297V486H-5Z"/>
+  <g transform="matrix(1 0 0 -.71 0 511)" stroke="#fca167" stroke-width="1.3" fill="none" opacity=".82">
+    <use xlink:href="#strata"/><use xlink:href="#strata" y="-30"/>
+    <use xlink:href="#strata" y="-60"/><use xlink:href="#strata" y="-90" opacity=".65"/>
+  </g>
+  <path fill="#19191c" d="M-6 351C62 289 148 415 252 378S400 296 487 348V489H-6Z"/>
+  <g fill="#211f23">
+    <use xlink:href="#bird" transform="translate(113 144) rotate(-11) scale(1.28)"/>
+    <use xlink:href="#bird" transform="translate(157 121) rotate(9) scale(.77)"/>
+    <use xlink:href="#bird" transform="translate(159 153) rotate(-6) scale(.54)"/>
+  </g>
+  <path fill="url(#fold)" d="M0 0H480V480H0z"/>
+  <g fill="#fff2da" font-family="Arial,Helvetica,sans-serif" font-weight="bold">
+    <text x="34" y="48" font-size="18" letter-spacing="-.6">SUNSET SESSIONS</text>
+    <text x="447" y="46" text-anchor="end" letter-spacing="2" font-size="10">STEREO</text>
+    <text x="33" y="447" font-size="13" letter-spacing="2.1">LINUX EDITION</text>
+    <path fill="url(#code)" d="M366 428H448V449H366z"/>
+  </g>
+  <path fill="#fff" d="M0 0H480V480H0z" filter="url(#paper)" opacity=".21" style="mix-blend-mode:overlay"/>
+</svg>
