@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Linux 桌面音乐播放器 · 爱好者的非官方项目</title>
-  <meta name="description" content="网易云音乐爱好者独立开发的 Linux 桌面播放器项目。了解桌面歌词、媒体控制与缓存设计，以及非商业源码许可和第三方权利边界。">
+  <meta name="description" content="网易云音乐爱好者独立维护的非官方 Linux 桌面播放器。在网页播放器基础上增加音乐下载、音乐云盘、音质选择、逐字桌面歌词和系统媒体控制。源码仅供非商业使用。">
   <meta name="theme-color" content="#faf9f6">
   <link rel="canonical" href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/">
   <link rel="alternate" hreflang="zh-CN" href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/">
@@ -12,7 +12,7 @@
   <link rel="alternate" hreflang="x-default" href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Linux 桌面音乐播放器 · 爱好者的非官方项目">
-  <meta property="og:description" content="网易云音乐爱好者独立开发的 Linux 桌面播放器项目。了解桌面歌词、媒体控制与缓存设计，以及非商业源码许可和第三方权利边界。">
+  <meta property="og:description" content="网易云音乐爱好者独立维护的非官方 Linux 桌面播放器。在网页播放器基础上增加音乐下载、音乐云盘、音质选择、逐字桌面歌词和系统媒体控制。源码仅供非商业使用。">
   <meta property="og:image" content="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/static/icon.png">
   <meta property="og:image:alt" content="日落声波图标">
   <meta property="og:url" content="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/">
@@ -21,7 +21,7 @@
   <link rel="icon" href="./static/icon.png">
   <link rel="stylesheet" href="./static/site.css">
   <script defer src="./static/site.js"></script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Linux 桌面音乐播放器 · 爱好者的非官方项目","url":"https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/","description":"网易云音乐爱好者独立开发的 Linux 桌面播放器项目。了解桌面歌词、媒体控制与缓存设计，以及非商业源码许可和第三方权利边界。","inLanguage":"zh-CN","license":"https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/blob/main/LICENSE"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Linux 桌面音乐播放器 · 爱好者的非官方项目","url":"https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/","description":"网易云音乐爱好者独立维护的非官方 Linux 桌面播放器。在网页播放器基础上增加音乐下载、音乐云盘、音质选择、逐字桌面歌词和系统媒体控制。源码仅供非商业使用。","inLanguage":"zh-CN","license":"https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/blob/main/LICENSE"}</script>
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -40,9 +40,9 @@
     <div class="intro">
       <div class="release"><span><svg aria-hidden="true" class="i"><use href="./static/icons.svg#wave"></use></svg>非官方</span>爱好者独立维护</div>
       <h1 id="main-title"><em>Linux</em> 桌面<br>音乐播放器</h1>
-      <p>我常用网易云音乐，想在 Linux 桌面看逐字歌词，也能随手用键盘暂停和切歌。</p>
+      <p>我给网易云音乐网页播放器加了<span>音乐下载</span>、<span>音乐云盘</span>、<span>音质选择</span>和<span>逐字桌面歌词</span>。</p>
       <div class="actions">
-        <a class="button primary" href="#features"><svg aria-hidden="true" class="i"><use href="./static/icons.svg#wave"></use></svg>了解设计</a>
+        <a class="button primary" href="#features"><svg aria-hidden="true" class="i"><use href="./static/icons.svg#wave"></use></svg>查看功能</a>
         <a class="button" href="#license">查看许可 <svg aria-hidden="true" class="i"><use href="./static/icons.svg#arrow"></use></svg></a>
       </div>
       <small>与网易公司无隶属关系　·　仅供非商业使用</small>
@@ -55,8 +55,13 @@
 
   <section id="features" class="feature-area">
     <div class="wrap">
-      <div class="section-heading"><h2>播放、歌词与桌面控制</h2>
+      <div class="section-heading"><h2>桌面版增加了什么？</h2>
         <a class="link" href="https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/blob/main/README.md">项目说明 <svg aria-hidden="true" class="i"><use href="./static/icons.svg#ext"></use></svg></a>
+      </div>
+      <div class="feature-list library">
+        <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#download"></use></svg><h3>音乐下载</h3><p>把单曲、勾选的多首歌或整张歌单加入队列。自选目录和音质，同时下载 1 至 10 首有下载权限的歌曲。</p></div>
+        <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#cloud"></use></svg><h3>音乐云盘</h3><p>批量上传有权使用的本地音乐，逐首查看进度。匹配曲库后可同步歌名和歌手，也能批量取回云盘原文件。</p></div>
+        <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#keys"></use></svg><h3>音质选择</h3><p>从无损、Hi-Res、超清母带等 9 个选项中设置默认音质。中途切换保留播放进度，播放栏显示实际音质。</p></div>
       </div>
       <div class="features">
         <figure>
@@ -67,10 +72,9 @@
           <figcaption>功能示意图 · 原创插画，非实际播放界面</figcaption>
         </figure>
         <div class="feature-list">
-          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#wave"></use></svg><h3>按你喜欢的音质听</h3><p>播放栏显示音频的实际档位。淡入淡出和混音过渡可在 1 到 12 秒之间调节。</p></div>
-          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#lyrics"></use></svg><h3>把歌词放在桌面</h3><p>按 <kbd>Ctrl</kbd> + <kbd>D</kbd> 唤出逐字高亮的歌词。拖到顺眼的位置，再锁定窗口。</p></div>
-          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#cloud"></use></svg><h3>随手整理音乐云盘</h3><p>云盘模块的设计涵盖本地文件、匹配信息和任务队列，适用于取得相应授权的个人内容。</p></div>
-          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#keys"></use></svg><h3>切歌，无需切换窗口</h3><p>用键盘媒体键或系统播放面板暂停、切歌。再次播放时，优先使用已缓存的完整音频。</p></div>
+          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#lyrics"></use></svg><h3>逐字桌面歌词</h3><p>按 <kbd>Ctrl</kbd> + <kbd>D</kbd> 显示歌词，长句随进度滚动。可拖动或锁定窗口，也能调节透明度。</p></div>
+          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#wave"></use></svg><h3>淡入淡出与混音过渡</h3><p>提前缓冲下一首歌，让它在上一首尾声时渐渐响起。过渡时长可设为 1 至 12 秒。</p></div>
+          <div><svg aria-hidden="true" class="i"><use href="./static/icons.svg#media"></use></svg><h3>系统媒体控制</h3><p>用键盘媒体键或桌面播放面板暂停、切歌，不用切回播放器。再次播放时，优先使用已缓存的完整音频。</p></div>
         </div>
       </div>
     </div>
@@ -94,6 +98,7 @@
     </div>
     <div>
       <details><summary>这是网易官方出品吗？ <svg aria-hidden="true" class="i"><use href="./static/icons.svg#plus"></use></svg></summary><p>这是网易云音乐爱好者的个人项目。作者并非网易员工或代表，项目与网易无隶属关系。提及服务名称只为说明项目涉及的平台。</p></details>
+      <details><summary>播放和下载可以选不同的音质吗？ <svg aria-hidden="true" class="i"><use href="./static/icons.svg#plus"></use></svg></summary><p>可以。播放菜单有 9 个选项，下载可单独选择极高（MP3）、无损（FLAC）、超清母带或沉浸环绕声。每首歌的播放和下载权限由平台分别授予，可用的播放音质还取决于本机解码能力。受保护的下载保留原始 NCM 格式。</p></details>
       <details><summary>项目主要面向什么桌面环境？ <svg aria-hidden="true" class="i"><use href="./static/icons.svg#plus"></use></svg></summary><p>项目面向 Debian 和 Ubuntu，使用 GTK 3、WebKitGTK 和 GStreamer。自动化测试覆盖 Debian 11、12、13 和 Ubuntu 20.04、22.04、24.04、26.04 的安装环境，部分任务还会检查 GNOME、KDE Plasma 等桌面的菜单。</p></details>
       <details><summary>可以商用项目代码或素材吗？ <svg aria-hidden="true" class="i"><use href="./static/icons.svg#plus"></use></svg></summary><p>项目采用 PolyForm Noncommercial 1.0.0，仅限许可列明的用途。商业用途需要另行取得许可。任何项目许可都不包含第三方商标、录音、歌词、封面或接口的使用授权。</p></details>
       <details><summary>图中展示的是真实账号和音乐吗？ <svg aria-hidden="true" class="i"><use href="./static/icons.svg#plus"></use></svg></summary><p>本站的日落图标、唱片封套和功能示意均为本项目绘制。示意中的标题、时间和文字用来解释设计，未使用真实账号、歌曲录音、专辑封面或歌曲歌词。</p></details>
