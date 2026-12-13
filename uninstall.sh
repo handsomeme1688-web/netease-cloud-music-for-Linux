@@ -29,13 +29,14 @@ case ${XDG_BIN_HOME:-} in
   /*) bin_home=$XDG_BIN_HOME ;;
   *) bin_home="$HOME/.local/bin" ;;
 esac
+app_id=io.github.neteasecloudmusic.WebPlayer
 data_dir="$data_home/netease-cloud-music"
 app_dir="$data_dir/app"
 cache_dir="$cache_home/netease-cloud-music"
 config_dir="$config_home/netease-cloud-music"
 rm -f -- "$bin_home/netease-cloud-music" \
-  "$data_home/applications/netease-cloud-music.desktop" \
-  "$data_home/icons/hicolor/scalable/apps/netease-cloud-music.svg" \
+  "$data_home/applications/$app_id.desktop" \
+  "$data_home/icons/hicolor/"{48x48,512x512}"/apps/$app_id.png" \
   "$app_dir/"{app,media_service,audio_buffer,audio_cache,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads}.py \
   "$app_dir/assets/"*.{js,svg} "$app_dir/uninstall.sh"
 rm -rf -- "$app_dir/__pycache__"

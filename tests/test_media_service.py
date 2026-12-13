@@ -11,15 +11,15 @@ class MediaServiceTests(unittest.TestCase):
         self.control = Mock()
         self.raise_window = Mock()
         self.quit_app = Mock()
-        self.media = MediaService(None, "io.github.neteasecloudmusic.Test", "网易云音乐",
-                                  "netease-cloud-music", self.control, self.raise_window, self.quit_app)
+        self.media = MediaService(None, "io.github.neteasecloudmusic.WebPlayer", "网易云音乐",
+                                  self.control, self.raise_window, self.quit_app)
 
     def property(self, interface, name):
         return self.media.get_property(None, None, None, interface, name).unpack()
 
     def test_utf8_identity_and_desktop_icon_association(self):
         self.assertEqual(self.property(ROOT, "Identity"), "网易云音乐")
-        self.assertEqual(self.property(ROOT, "DesktopEntry"), "netease-cloud-music")
+        self.assertEqual(self.property(ROOT, "DesktopEntry"), "io.github.neteasecloudmusic.WebPlayer")
 
     def test_metadata_and_capabilities_follow_website(self):
         self.media.update({"active": True, "playing": True, "duration": 120, "position": 15,

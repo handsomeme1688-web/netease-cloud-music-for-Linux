@@ -50,16 +50,30 @@ sudo apt update && sudo apt install --only-upgrade netease-cloud-music-webkit
 下载 `.deb` 后，在安装包所在目录运行：
 
 ```sh
-sudo apt install ./netease-cloud-music-webkit_1.4.0_all.deb
+sudo apt install ./netease-cloud-music-webkit_1.4.1_all.deb
 ```
 
 APT 自动安装依赖。安装后在应用菜单中打开“网易云音乐”，点击右上角“登录”扫码。账号、曲库和会员权限由官方网页提供。
 
-#### KDE 应用菜单中找不到入口
+#### 在应用菜单里找到网易云音乐
 
-APT 和 `.deb` 安装的入口在 `/usr/share/applications/netease-cloud-music.desktop`。如果文件缺失，用原来的来源重装软件包。已配置项目软件源时运行 `sudo apt install --reinstall netease-cloud-music-webkit`，用本地安装包时在上面的安装命令加上 `--reinstall`。
+从 1.4.1 起，菜单入口、窗口和系统媒体控制共用应用 ID `io.github.neteasecloudmusic.WebPlayer`。在 KDE 的「影音」分类中查找，或搜索「网易云音乐」、`NetEase`、`wangyiyun`。升级后若任务栏仍固定着失效的旧入口，请从菜单重新固定。
 
-如果文件存在，在 Plasma 6 的桌面终端运行 `kbuildsycoca6 --noincremental` 刷新应用菜单，再搜索“网易云音乐”。
+APT 和本地 `.deb` 的系统入口都在 `/usr/share/applications/io.github.neteasecloudmusic.WebPlayer.desktop`。可用下面的命令核对安装路径和运行环境。
+
+```sh
+dpkg -L netease-cloud-music-webkit | grep '/applications/.*\.desktop$'
+/usr/bin/netease-cloud-music --check
+```
+
+如果文件缺失，使用原安装命令加上 `--reinstall` 重装。若文件已存在但 Plasma 6 的菜单中仍找不到应用，请在当前桌面用户的终端中刷新并检查「影音」分类。
+
+```sh
+kbuildsycoca6 --noincremental
+kbuildsycoca6 --menutest | grep -F io.github.neteasecloudmusic.WebPlayer.desktop
+```
+
+正常结果含有 `Multimedia/`。若没有结果，请在 KDE 菜单编辑器里检查该项是否隐藏。报告问题时请附上命令输出和菜单搜索结果。
 
 ### 从源码安装
 
@@ -69,6 +83,8 @@ APT 和 `.deb` 安装的入口在 `/usr/share/applications/netease-cloud-music.d
 bash install-dependencies.sh
 bash install.sh
 ```
+
+源码安装只作用于当前用户。改用系统包前，建议先用原来的 `uninstall.sh` 卸载用户版，保留登录信息和设置，避免菜单出现两个版本。
 
 ### 运行依赖
 
@@ -94,7 +110,7 @@ bash install.sh
 
 </details>
 
-[自动安装与回归检查](https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/actions/workflows/compatibility.yml)覆盖 Debian 11 / 12 / 13 和 Ubuntu 20.04 / 22.04 / 24.04 / 26.04，采用容器测试；桌面实测环境为 Ubuntu 26.04。
+[自动安装与回归检查](https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/actions/workflows/compatibility.yml)在 Debian 11 / 12 / 13 和 Ubuntu 20.04 / 22.04 / 24.04 / 26.04 容器中验证同一个安装包的启动项、图标、音频插件和卸载流程。Debian 13 和 Ubuntu 26.04 还会检查 GNOME 和 Plasma 6 的菜单分类。桌面实测环境为 Ubuntu 26.04。
 
 ## 使用
 
@@ -153,7 +169,7 @@ sudo apt remove netease-cloud-music-webkit
 
 ## 开发
 
-构建工具：`bash`、`coreutils`、`dpkg`、`tar`、`gzip`、`python3`。生成的安装包和源码包位于 `dist/`。
+构建需要 `bash`、`coreutils`、`dpkg`、`tar`、`gzip`、`sed`、`python3`。生成的安装包和源码包位于 `dist/`。
 
 ```sh
 bash build-package.sh ./dist

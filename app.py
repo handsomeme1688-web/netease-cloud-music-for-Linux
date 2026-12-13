@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
 APP_NAME = "网易云音乐"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
 PLAYBACK_LOG_LIMIT = 2 * 1024 * 1024
@@ -408,7 +408,7 @@ class MusicApplication(Gtk.Application):
             pass
         self.create_web_context()
         self.system_media = MediaService(
-            self.get_dbus_connection(), APP_ID, APP_NAME, STORAGE_NAME,
+            self.get_dbus_connection(), APP_ID, APP_NAME,
             self.media_control, self.do_activate, self.quit)
         icon = Path(__file__).resolve().parent / "assets" / "netease-cloud-music.svg"
         Gtk.IconTheme.get_default().append_search_path(str(icon.parent))
