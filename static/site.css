@@ -43,7 +43,8 @@ h1 { font-size: clamp(47px,5.55vw,82px); line-height: 1.14; letter-spacing: -.05
 h1 em { color: var(--accent); font-style: normal; letter-spacing: -.066em }
 :lang(en) h1 { font-size: clamp(42px,4.94vw,73px); line-height: 1.07; font-weight: 750; word-spacing: .025em }
 :lang(en) h1, :lang(en) h1 em { letter-spacing: -.048em }
-.intro > p { font-size: clamp(16px,1.32vw,19px); line-height: 1.85; color: var(--muted); width: min(92%,23em); text-wrap: pretty }
+.intro > p { font-size: clamp(16px,1.32vw,19px); line-height: 1.85; color: var(--muted); width: min(92%,23em); text-wrap: balance }
+.intro > p span { white-space: nowrap }
 :lang(en) .intro > p { width: min(92%,25em); line-height: 1.55 }
 .actions { margin: 35px 0 15px; gap: 14px; flex-wrap: wrap }
 .button { justify-content: center; gap: 9px; min-height: 54px; padding: 0 25px; font-size: 16px; font-weight: 620; border-radius: 32px; border: 1px solid #c9c7c3; transition: transform .18s, background .18s }
@@ -93,6 +94,7 @@ h2 { font-size: clamp(30px,3vw,44px); font-weight: 740; line-height: 1.23; lette
 .screenshot span { opacity: 0; transition: opacity .2s }
 .screenshot:hover span, .screenshot:focus span { opacity: 1 }
 .feature-list { display: grid; gap: 26px }
+.library { grid-template-columns: repeat(3, 1fr); gap: 4%; margin-top: 44px; padding-bottom: 44px; border-bottom: 1px solid #d7d4cc }
 .feature-list > div { position: relative; padding-left: 44px }
 .feature-list .i { width: 25px; height: 25px; position: absolute; top: 3px; left: 0; color: var(--accent) }
 h3 { font-size: 20px; line-height: 1.4; letter-spacing: -.02em }
@@ -146,7 +148,8 @@ html:has(dialog[open]) { overflow: hidden }
   .button { font-size: 14px; gap: 6px; padding: 0 16px }
   .actions { gap: 10px }
   .features { display: flex; flex-direction: column; gap: 48px; margin-top: 36px }
-  .feature-list { grid-template-columns: 1fr 1fr; gap: 32px }
+  .feature-list { grid-template-columns: 1fr; gap: 24px }
+  .library { margin-top: 32px; padding-bottom: 32px }
   .split { display: block }
   .split > div + div { margin-top: 38px }
 }
@@ -162,7 +165,7 @@ html:has(dialog[open]) { overflow: hidden }
   .hero { display: flex; flex-direction: column; text-align: center; gap: 56px; padding: 44px 0 70px }
   h1, :lang(en) h1 { font-size: clamp(42px,11.5vw,64px); margin: 19px 0 }
   :lang(en) h1 { font-size: clamp(36px,10.1vw,59px) }
-  .intro > p, :lang(en) .intro > p { margin-inline: auto; width: min(100%,24em); font-size: 16px; line-height: 1.75; text-wrap: balance }
+  .intro > p, :lang(en) .intro > p { margin-inline: auto; width: min(100%,24em); font-size: 16px; line-height: 1.75 }
   .actions { justify-content: center; margin: 26px 0 14px }
   .intro small, .release { font-size: 13px }
   .album { width: min(60%,295px); margin: 0 25% 0 0 }
@@ -170,7 +173,6 @@ html:has(dialog[open]) { overflow: hidden }
   h2 { font-size: 29px; text-wrap: balance }
   .section-heading { align-items: start; flex-direction: column; gap: 12px }
   .features { gap: 40px; margin-top: 26px }
-  .feature-list { grid-template-columns: 1fr; gap: 26px }
   .feature-list > div { padding-left: 38px }
   .feature-list .i { width: 22px; height: 22px }
   h3 { font-size: 18px }
