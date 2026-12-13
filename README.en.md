@@ -7,9 +7,20 @@
   <p><a href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/en/">Website</a> · <a href="#design">Design</a> · <a href="LICENSE">License</a> · <a href="NOTICE">Rights notice</a> · <a href="https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/issues">Issues</a></p>
 </div>
 
-I listen to NetEase Cloud Music on Linux. I started this project to keep lyrics visible on the desktop, change tracks from the keyboard and see what’s playing as I switch workspaces.
+I listen to NetEase Cloud Music on Linux. I extended the web player with **music downloads, a personal cloud library, audio quality controls and word-by-word desktop lyrics**. I can now organize playlists, upload my own recordings and switch quality in one window.
 
 > **Authorization**　This personal project is independent of NetEase. Its noncommercial source license is separate from permission to access the platform. Authorization for third-party client access remains unconfirmed. See sections 8.5 and 10 of the [NetEase Cloud Music terms](https://st.music.163.com/official-terms/service).
+
+## What the desktop app adds
+
+| Feature | What you can do |
+| --- | --- |
+| [Music downloads](music_downloads.py) | Save one track, a selection or a whole playlist. Choose a destination folder, set the queue to download 1 to 10 tracks at a time and follow progress. |
+| [Personal cloud library](cloud_uploads.py) | Upload your recordings in batches and track each file. Match them against the catalog to sync titles and artists, or select multiple originals to download. |
+| [Audio quality](quality_service.py) | Choose from 9 playback options, including lossless, Hi-Res, studio master and spatial audio. Save a default or switch mid-song without losing your place. The player shows the actual quality. |
+| [Desktop lyrics](desktop_lyrics.py) | Press `Ctrl+D` for word-by-word highlighting and scrolling lines. Move or lock the lyrics window and adjust its opacity. |
+
+**Playback and download quality are separate settings.** The four download presets are high-quality MP3, lossless FLAC, studio master and immersive surround. The service grants playback and download rights separately for each track. Playback also depends on local codec support. Protected downloads retain their original NCM format.
 
 [![Illustration of desktop playback controls and timed lyrics](website/static/preview.svg)](https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/en/)
 
@@ -22,9 +33,8 @@ The player uses Python and GTK 3 for the desktop window. WebKitGTK loads the Net
 
 | Component | Design |
 | --- | --- |
-| [Desktop lyrics](desktop_lyrics.py) | A separate window highlights timed words, scrolls long lines and supports position locking and opacity controls. |
 | [Media controls](media_service.py) | MPRIS reports playback state and position to Linux desktop panels and receives media key commands. |
-| [Playback and buffering](stream_player.py) | The active track gets bandwidth first. Fades and crossfades yield to playback when buffers run low. |
+| [Playback and buffering](stream_player.py) | The player prioritizes the current track while buffering upcoming songs. Fades and crossfades can last from 1 to 12 seconds. |
 | [Cache](audio_cache.py) | Partial files stay separate until verified. The audio cache and user downloads live in different directories. |
 | [Desktop integration](app.py) | The window adapts to display scaling and work area constraints under X11 and Wayland. |
 
