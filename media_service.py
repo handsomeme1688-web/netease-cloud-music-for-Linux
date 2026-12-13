@@ -57,7 +57,7 @@ def text_value(value):
 
 
 class MediaService:
-    def __init__(self, connection, app_id, name, desktop_entry, control, raise_window, quit_app):
+    def __init__(self, connection, app_id, name, control, raise_window, quit_app):
         self.connection = connection
         self.name = ROOT + "." + app_id
         self.control = control
@@ -68,7 +68,7 @@ class MediaService:
         self.root = {
             "CanQuit": GLib.Variant("b", True), "CanRaise": GLib.Variant("b", True),
             "HasTrackList": GLib.Variant("b", False), "Identity": GLib.Variant("s", name),
-            "DesktopEntry": GLib.Variant("s", desktop_entry),
+            "DesktopEntry": GLib.Variant("s", app_id),
             "SupportedUriSchemes": GLib.Variant("as", []),
             "SupportedMimeTypes": GLib.Variant("as", []),
         }

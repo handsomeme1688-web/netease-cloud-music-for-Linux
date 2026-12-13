@@ -91,26 +91,48 @@ jobs:
         run: |
           packages=("$RUNNER_TEMP/packages/"*.deb)
           apt-get install -y --no-install-recommends "${packages[@]}"
-      - name: Check runtime imports, image loader and audio plugins
+      - name: Check the installed launcher, image loader and audio plugins
         run: |
           netease-cloud-music --check
-          python3 - <<'PY'
-          import gi
-          gi.require_version("GdkPixbuf", "2.0")
-          from gi.repository import GdkPixbuf, Gio
-          launcher = Gio.DesktopAppInfo.new("netease-cloud-music.desktop")
-          assert launcher is not None and launcher.should_show(), "Desktop menu entry is missing or hidden"
-          assert launcher.get_executable() == "/usr/bin/netease-cloud-music"
-          assert launcher.get_icon().to_string() == "netease-cloud-music"
-          icon = GdkPixbuf.Pixbuf.new_from_file("/usr/share/icons/hicolor/scalable/apps/netease-cloud-music.svg")
-          assert icon.get_width() > 0 and icon.get_height() > 0
-          print("Desktop menu entry and SVG icon loader: OK")
-          PY
+          test "$(netease-cloud-music --version)" = "$(dpkg-query -W -f='${Version}' netease-cloud-music-webkit)"
+          python3 tests/check_desktop.py
           gst-inspect-1.0 autoaudiosink >/dev/null
           gst-inspect-1.0 pulsesink >/dev/null
           gst-inspect-1.0 alsasink >/dev/null
           gst-inspect-1.0 avdec_aac >/dev/null
-          desktop-file-validate /usr/share/applications/netease-cloud-music.desktop
-          grep -Fx 'Exec=/usr/bin/netease-cloud-music' /usr/share/applications/netease-cloud-music.desktop
-      - name: Run compatibility regression tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Check desktop multimedia menus
+        if: matrix.image == 'ubuntu:26.04' || matrix.image == 'debian:13' || matrix.image == 'debian:12'
+        run: |
+          if [[ "${{ matrix.image }}" == debian:12 ]]; then
+            plasma=5
+            menu_data=cinnamon-common
+            desktops=(MATE X-Cinnamon XFCE)
+            extras=(mate-menus gir1.2-matemenu-2.0 gir1.2-cmenu-3.0 gir1.2-garcon-1.0)
+          else
+            plasma=6
+            menu_data=plasma-workspace
+            desktops=()
+            extras=()
+          fi
+          apt-get install -y --no-install-recommends gnome-menus gir1.2-gmenu-3.0 "libkf${plasma}service-bin" "${extras[@]}"
+          fixture=$(mktemp -d)
+          (cd "$fixture" && apt-get download "$menu_data" && dpkg-deb -x "$menu_data"_*.deb .)
+          export XDG_CONFIG_DIRS="$fixture/etc/xdg:/etc/xdg"
+          # Cinnamon and GNOME register the same GObject types. Use separate processes.
+          for desktop in "KDE$plasma" GNOME "${desktops[@]}"; do
+            python3 tests/check_desktop.py "$desktop"
+          done
+      - name: Test the release source archive as a desktop user
+        run: |
+          work=$(mktemp -d)
+          tar -xzf "$RUNNER_TEMP"/packages/*-source.tar.gz -C "$work" --strip-components=1
+          chown -R nobody "$work"
+          cd "$work"
+          runuser -u nobody -- env HOME="$work" python3 -m unittest discover -s tests -v
+      - name: Check removal of desktop files
+        run: |
+          apt-get purge -y netease-cloud-music-webkit
+          test ! -e /usr/share/applications/io.github.neteasecloudmusic.WebPlayer.desktop
+          for icon in /usr/share/icons/hicolor/{48x48,512x512}/apps/io.github.neteasecloudmusic.WebPlayer.png; do
+            test ! -e "$icon"
+          done
