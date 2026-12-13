@@ -21,7 +21,7 @@ button { border: 0; background: none; padding: 0 }
 .skip:focus { top: .5rem; left: 1rem }
 .i { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; flex: none }
 .wrap { width: min(84%, 1192px); margin-inline: auto }
-header, nav, .brand, .utility, .utility a, .actions, .button, .section-heading, .link, .bar, .bar button:not([hidden]), summary, .links { display: flex; align-items: center }
+header, nav, .brand, .utility, .utility a, .actions, .button, .section-heading, .link, summary, .links { display: flex; align-items: center }
 header { justify-content: space-between; height: 92px; position: relative }
 .brand { gap: 10px; font-size: 21px; line-height: 1.1; font-weight: 750; letter-spacing: -.04em }
 .brand img { flex-shrink: 0 }
@@ -83,7 +83,7 @@ h1 em { color: var(--accent); font-style: normal; letter-spacing: -.066em }
 .label::before { content: ""; position: absolute; inset: 8%; border: 1px solid #fcdbb38c; border-radius: 50% }
 
 .feature-area { background: #f0eee9; padding: clamp(64px,7vw,98px) 0 }
-.section-heading, .bar { justify-content: space-between; gap: 20px }
+.section-heading { justify-content: space-between; gap: 20px }
 h2 { font-size: clamp(30px,3vw,44px); font-weight: 740; line-height: 1.23; letter-spacing: -.045em }
 .link { width: fit-content; flex: none; gap: 5px; color: #bc2227; font-weight: 580; font-size: 15px }
 .features { display: grid; grid-template-columns: 57% auto; gap: 7%; align-items: center; margin-top: 56px }
@@ -112,14 +112,10 @@ summary .i { transition: transform .2s }
 details[open] summary .i { transform: rotate(45deg); color: var(--accent) }
 details[open] summary { padding-bottom: 6px }
 .split details p { margin: 6px 0 22px; overflow-wrap: anywhere }
-details p a { color: #bc2227; text-decoration: underline; text-underline-offset: 3px }
-.code { color: #f6f5f0; background: #1f1e21; border-radius: 13px; margin: 18px 0 26px; overflow: hidden }
-.bar { color: #dddadd; font: 14px var(--mono); padding: 0 22px; border-bottom: 1px solid #ffffff24; height: 50px }
-.bar button { gap: 7px; font: 540 14px/2.8 Arial,sans-serif }
-.bar button:hover { color: #ffa591 }
-pre { padding: 19px 22px 23px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.75 var(--mono) }
-pre:focus-visible { outline-offset: -3px }
-pre code { font: inherit }
+.rights > div + div { border-top: 1px solid var(--line); padding-top: 25px; margin-top: 25px }
+.rights .link { margin-top: 10px }
+figure { margin: 0 }
+figcaption { margin-top: 23px; font-size: 13px; color: var(--muted); text-align: center }
 footer { background: #201f22; color: #fff; padding: 42px 0 }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; justify-content: space-between }
 footer .brand { font-size: 17px }
@@ -180,9 +176,8 @@ html:has(dialog[open]) { overflow: hidden }
   h3 { font-size: 18px }
   .split { font-size: 15px }
   summary { font-size: 16px }
-  .bar, pre { padding-inline: 15px }
-  pre { font-size: 13px }
   footer .wrap { flex-direction: column; align-items: start }
+  .links { flex-wrap: wrap; gap: 12px; font-size: 13px }
   .screenshot span { opacity: 1; height: 30px; width: 30px; right: 6px; top: 6px }
 }
 @media (max-width: 380px) {

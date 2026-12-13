@@ -31,10 +31,12 @@ desktop_dir="$data_home/applications"
 icon_dir="$data_home/icons/hicolor"
 install -d "$bin_home"
 install_music_files "$app_dir" "$data_home"
+install -m 0644 "$source_dir"/{LICENSE,NOTICE} "$app_dir/"
 install -m 0755 "$source_dir/uninstall.sh" "$app_dir/uninstall.sh"
 
 /usr/bin/python3 - "$source_dir/packaging/$app_id.desktop" "$app_dir" "$bin_home" "$desktop_dir" "$icon_dir" <<'PY'
 from pathlib import Path
+from hashlib import sha256
 import shlex
 import sys
 
@@ -69,9 +71,12 @@ if legacy.is_file() and not legacy.is_symlink():
             and (command in lines or "Exec=" + exec_quote(str(launcher)) in lines)):
         legacy.unlink()
         icon = icon_dir / "scalable/apps/netease-cloud-music.svg"
-        if (icon.is_file() and not icon.is_symlink()
-                and icon.read_bytes() == (app_dir / "assets" / icon.name).read_bytes()):
-            icon.unlink()
+        if icon.is_file() and not icon.is_symlink():
+            original = icon.read_bytes()
+            legacy_hash = "4ca3f8160dc45ea1d6f1358a20bcee0aec04b298d1f9025795df149b02a14d9c"
+            if (sha256(original).hexdigest() == legacy_hash
+                    or original == (app_dir / "assets" / icon.name).read_bytes()):
+                icon.unlink()
 PY
 
 if command -v update-desktop-database >/dev/null 2>&1; then
@@ -80,5 +85,5 @@ fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$icon_dir" >/dev/null 2>&1 || true
 fi
-printf '已安装网易云音乐。请在应用菜单中搜索“网易云音乐”。\n直接启动：%q\n卸载脚本：%q\n' \
+printf '已安装第三方播放器。请在应用菜单中搜索“网易云音乐”。\n直接启动：%q\n卸载脚本：%q\n' \
   "$bin_home/netease-cloud-music" "$app_dir/uninstall.sh"

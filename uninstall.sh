@@ -38,7 +38,7 @@ rm -f -- "$bin_home/netease-cloud-music" \
   "$data_home/applications/$app_id.desktop" \
   "$data_home/icons/hicolor/"{48x48,512x512}"/apps/$app_id.png" \
   "$app_dir/"{app,media_service,audio_buffer,audio_cache,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads}.py \
-  "$app_dir/assets/"*.{js,svg} "$app_dir/uninstall.sh"
+  "$app_dir/assets/"*.{js,svg} "$app_dir/"{uninstall.sh,LICENSE,NOTICE}
 rm -rf -- "$app_dir/__pycache__"
 rmdir -- "$app_dir/assets" "$app_dir" 2>/dev/null || true
 if "$purge"; then

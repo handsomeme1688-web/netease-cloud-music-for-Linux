@@ -1,14 +1,25 @@
-NetEase Cloud Music for Linux
+Required Notice: Copyright (c) 2026 handsomeme1688-web and contributors
 
-The MIT license in LICENSE covers the original code and documentation of
-this project. NetEase Cloud Music is a service of NetEase. Its name, logo,
-the web player interface and any music, artwork or other third-party content
-shown in screenshots remain the property of their respective rights holders.
-The license for this project does not grant rights to those materials.
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-The application icons in assets/ and website/static/icon.png incorporate
-the NetEase Cloud Music logo from
-https://p3.music.126.net/9z9CeujRSPOPm7Rq2DFw_g==/6674035581283071.jpg
+This is an independent, unofficial fan project. Its maintainer is not a
+NetEase employee or representative. No affiliation, endorsement or permission
+from NetEase is claimed.
 
-This independent, unofficial client is maintained by the community.
-https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux
+The license in LICENSE covers only this project's original code, documentation
+and artwork, including its sunset icon, record sleeve and feature illustration.
+Use is limited to the purposes permitted by that license. For any additional
+permission, contact the relevant rights holder.
+
+References to NetEase Cloud Music identify the third-party service. The
+project grants no rights to third-party names, trademarks, software, web
+interfaces, recordings, lyrics, artwork, APIs or services. Platform access
+and content use require their own permissions and are subject to the
+applicable service terms. Third-party dependencies keep their own licenses.
+
+本项目由音乐爱好者独立维护，作者并非网易员工或代表，项目与网易无隶属关系。
+项目原创代码、文档和美术作品按 PolyForm Noncommercial 1.0.0 许可，仅供非商业使用。
+平台商标、网页、接口、服务及音乐内容的权利由各自权利人保留。项目许可不授予这些权利。
+
+https://st.music.163.com/official-terms/service
+https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/issues

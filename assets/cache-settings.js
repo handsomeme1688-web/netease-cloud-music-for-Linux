@@ -111,8 +111,9 @@
     source.href = 'https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux';
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
-    source.textContent = '开源免费';
-    statement.append('本软件完全', source, '，严禁用于商用。网易云帐号会员请从网易云音乐官网进行充值。请遵守网易云官方相关条款。');
+    source.textContent = '项目源码与许可';
+    statement.append('这是爱好者独立维护的非官方客户端。', source,
+        '仅供非商业使用。软件许可不包含音乐、商标或平台服务的授权。请遵守平台服务条款。');
     projectAbout.querySelector('.item').append(statement);
 
     let reference;

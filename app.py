@@ -17,7 +17,7 @@ import weakref
 from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
-APP_NAME = "网易云音乐"
+APP_NAME = "第三方播放器（适用于网易云音乐）"
 VERSION = "1.4.1"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
@@ -393,7 +393,7 @@ class MusicApplication(Gtk.Application):
         self.audio_cache_directory = self.load_audio_cache_directory()
         self.download_config = self.config_dir / "downloads.json"
         downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-        self.default_download_directory = (Path(downloads) if downloads else Path.home() / "Downloads") / APP_NAME
+        self.default_download_directory = (Path(downloads) if downloads else Path.home() / "Downloads") / "网易云音乐"
         self.download_directory, self.download_format, self.download_concurrency = load_preferences(
             self.download_config, self.default_download_directory)
         self.transition_config = self.config_dir / "playback-transition.json"
@@ -2280,15 +2280,15 @@ class MusicWindow(Gtk.ApplicationWindow):
         dialog.destroy()
 
     def about(self, *_):
-        self.message("网易云音乐 · 独立桌面版 " + VERSION,
-                     "使用 GTK 3 与 WebKitGTK 运行网易云音乐网页。\n"
-                     "无需安装或启动 Chrome、Chromium 或 Electron。\n"
-                     "这是非官方桌面封装，音乐、账号和服务由网易云音乐提供。\n\n"
+        self.message(APP_NAME + " " + VERSION,
+                     "本项目由音乐爱好者独立开发和维护，与网易公司无隶属关系。\n"
+                     "本应用通过 WebKitGTK 加载网易云音乐网页。账号和音乐服务由平台提供。\n"
+                     "项目源码仅供非商业使用。请遵守平台服务条款，仅处理你有权使用的内容。\n\n"
                      "登录数据保存在本应用的独立目录中。关闭窗口将停止播放。")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="网易云音乐独立 WebKitGTK 桌面应用")
+    parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--check", action="store_true", help="检查运行依赖，不打开窗口")
     args = parser.parse_args()

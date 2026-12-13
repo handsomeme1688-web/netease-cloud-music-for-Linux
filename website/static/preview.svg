@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <title>Desktop audio and lyrics · Feature illustration</title>
+  <defs>
+    <linearGradient id="sky" x2=".28" y2="1">
+      <stop stop-color="#434064"/><stop offset=".41" stop-color="#ed8469"/><stop offset=".7" stop-color="#ffd18b"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#ab5264"/><stop offset="1" stop-color="#262641"/>
+    </linearGradient>
+    <linearGradient id="highlight">
+      <stop offset=".52" stop-color="#ffb650"/><stop offset=".52" stop-color="#f7f4e9"/>
+    </linearGradient>
+    <filter id="shadow" x="-.3" y="-.5" width="1.6" height="2.2">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <clipPath id="tile"><rect x="264" y="272" width="198" height="198" rx="15"/></clipPath>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v800H0z"/>
+  <circle fill="#ffefbc" cx="875" cy="234" r="131"/>
+  <path fill="#ffc093" d="M0 347q215-114 453-18t502-22L1200 221v519H0Z"/>
+  <path fill="#b86c79" d="M0 260q220 157 338 125t385 44L1200 278v352H0z"/>
+  <path fill="url(#sea)" d="M0 385l248-12 338 131 315-106 299-101v503H0z"/>
+  <path fill="#4b3c5d" d="M0 327q95 18 246 123t542 110q142 5 412-186v426H0z"/>
+  <path fill="#2e2b47" d="M0 438q190 32 391 146t451-11q256-126 358-91v318H0z"/>
+  <path fill="#201f31" d="M0 480q264 133 556 158t644-75v237H0z"/>
+  <g fill="#fff5d7" opacity=".7">
+    <circle cx="134" cy="81" r="3"/><circle cx="1154" cy="70" r="2"/>
+    <circle cx="330" cy="147" r="2"/><circle cx="745" cy="54" r="2"/><circle cx="450" cy="80" r="2"/>
+  </g>
+  <g font-family="sans-serif">
+    <text fill="#fff" x="54" y="65" letter-spacing="4" font-weight="700" font-size="20">DESKTOP AUDIO</text>
+    <text fill="#fff" x="1140" y="65" letter-spacing="4" text-anchor="end" font-size="19">ILLUSTRATION</text>
+    <rect x="220" y="252" width="760" height="290" fill="#130f27" opacity=".42" rx="34" filter="url(#shadow)"/>
+    <rect x="220" y="225" width="760" height="290" fill="#fffcf5" rx="34"/>
+    <g clip-path="url(#tile)">
+      <path fill="#ee5339" d="M264 272h198v198H264z"/>
+      <circle cx="365" cy="352" r="52" fill="#ffe8b3"/>
+      <path fill="#242031" d="M264 365q45-36 95 7t103-15v118H264z"/>
+      <path fill="none" stroke="#ff8259" stroke-width="6" d="M300 392v12m21-9v22m21-3v14m21-5v19m21-22v14m21-26v19m21-34v11" stroke-linecap="round"/>
+    </g>
+    <g fill="#212031">
+      <text x="505" y="308" font-size="34" font-weight="700">Sunset Sessions</text>
+      <text x="507" y="342" font-size="19" letter-spacing="2" fill="#686370">SIDE A   /   01</text>
+      <path stroke="#dcd9d7" stroke-linecap="round" stroke-width="7" d="M509 378h418"/>
+      <path stroke="#e74631" stroke-linecap="round" stroke-width="7" d="M509 378h211"/>
+      <circle cx="720" cy="378" r="9" fill="#e74631"/>
+      <path d="M620 428h5v22h-5zm24 0v22l-19-11zm172 0h-5v22h5zm-24 0v22l19-11z"/>
+      <circle cx="718" cy="439" r="34"/>
+      <path stroke="#fff" stroke-width="7" d="M710 427v24m16-24v24"/>
+      <g font-size="17" fill="#686370"><text x="506" y="446">01:50</text><text x="882" y="446">03:40</text></g>
+    </g>
+    <text x="600" y="684" text-anchor="middle" font-size="47" font-weight="700" fill="url(#highlight)" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif">桌面歌词，随节奏逐字点亮</text>
+    <text x="600" y="744" fill="#c8c1d7" font-size="22" letter-spacing="4" text-anchor="middle">SYNCED LYRICS</text>
+  </g>
+</svg>
