@@ -1,19 +1,19 @@
 Package: netease-cloud-music-webkit
-Version: 1.4.1
+Version: 1.4.2
 Architecture: all
 Maintainer: handsomeme1688-web <hamburgeryummy614@gmail.com>
-Installed-Size: 628
+Installed-Size: 652
 Depends: python3 (>= 3.8), python3-gi (>= 3.36), python3-gi-cairo, gir1.2-gtk-3.0 (>= 3.24), gir1.2-webkit2-4.1 (>= 2.36) | gir1.2-webkit2-4.0 (>= 2.28), ca-certificates, openssl, librsvg2-common, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, gstreamer1.0-alsa, gstreamer1.0-plugins-good (>= 1.18) | gstreamer1.0-pulseaudio
 Recommends: fonts-noto-cjk | fonts-wqy-microhei, dbus-user-session | dbus-x11
-Filename: pool/netease-cloud-music-webkit_1.4.1_all.deb
-Size: 203654
-MD5sum: ecbffbb45f34dcaa83b606a487cafa1f
-SHA1: 3e6ef1a53f8746cd202fee3150829f001c5448cd
-SHA256: bebe5239815707c43ac3a699ed8e3ea9f4befbed69eddfff0b1ed407beb1d5be
+Filename: pool/netease-cloud-music-webkit_1.4.2_all.deb
+Size: 214662
+MD5sum: a1682b0554bd63c3817af6a28afca417
+SHA1: d9c3f7b27c06a4185c7ea77d3ec5856ec50e9795
+SHA256: 849a3c3a2d576d67a6601e68f9845731963b6f6113545a6a7d7ccf4dcf57d339
 Section: sound
 Priority: optional
-Homepage: https://music.163.com/st/webplayer
-Description: Standalone WebKitGTK desktop wrapper for NetEase Cloud Music
+Homepage: https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/
+Description: Unofficial Linux player for NetEase Cloud Music
  A small unofficial Debian/Ubuntu desktop application that opens the NetEase
  Cloud Music web player in an isolated WebKitGTK window. It does not use
  Google Chrome, Chromium, or Electron. An Internet connection is required.

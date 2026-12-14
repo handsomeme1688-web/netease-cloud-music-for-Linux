@@ -2,9 +2,9 @@ Origin: NetEase Cloud Music for Linux
 Label: NetEase Cloud Music for Linux
 Suite: ./
 Codename: ./
-Date: Sun, 13 Dec 2026 14:20:36 +0000
+Date: Mon, 14 Dec 2026 03:28:23 GMT
 Acquire-By-Hash: yes
 Description: NetEase Cloud Music packages for Debian and Ubuntu
 SHA256:
- 3f4c3db494c29365c9e41021699e15f3e2ab12c97ec5ad36d6e9c20697aae7ce 1211 Packages
- 0601b4c3f3db4ffa6e491794f7a68bf17e664cacf74797eb88d75fd0a5733310 735 Packages.gz
+ cbccaa0d846938eb2ea5180cbfda0c782d9e29d288c9f5bd2855ead365e2ff35 1231 Packages
+ bda4fbed6022236286ac3f9ad84d150778d53ce16c75e6a573c1f5eaff017244 735 Packages.gz
