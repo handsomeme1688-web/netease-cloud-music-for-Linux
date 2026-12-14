@@ -1,15 +1,15 @@
 Package: netease-cloud-music-webkit
-Version: 1.4.2
+Version: 1.4.3
 Architecture: all
 Maintainer: handsomeme1688-web <hamburgeryummy614@gmail.com>
-Installed-Size: 652
+Installed-Size: 660
 Depends: python3 (>= 3.8), python3-gi (>= 3.36), python3-gi-cairo, gir1.2-gtk-3.0 (>= 3.24), gir1.2-webkit2-4.1 (>= 2.36) | gir1.2-webkit2-4.0 (>= 2.28), ca-certificates, openssl, librsvg2-common, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, gstreamer1.0-alsa, gstreamer1.0-plugins-good (>= 1.18) | gstreamer1.0-pulseaudio
 Recommends: fonts-noto-cjk | fonts-wqy-microhei, dbus-user-session | dbus-x11
-Filename: pool/netease-cloud-music-webkit_1.4.2_all.deb
-Size: 214662
-MD5sum: a1682b0554bd63c3817af6a28afca417
-SHA1: d9c3f7b27c06a4185c7ea77d3ec5856ec50e9795
-SHA256: 849a3c3a2d576d67a6601e68f9845731963b6f6113545a6a7d7ccf4dcf57d339
+Filename: pool/netease-cloud-music-webkit_1.4.3_all.deb
+Size: 211566
+MD5sum: 0f00a0f71772fa506061f6971ef26dca
+SHA1: 6413eddcdcc0f6f50a1acf5a591d037bb010fed6
+SHA256: 254474f50878a6550990f70f83a18c5d535d130ebcadad81b255ad27c845d51a
 Section: sound
 Priority: optional
 Homepage: https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/
