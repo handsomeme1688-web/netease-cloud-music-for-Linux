@@ -17,8 +17,8 @@ import weakref
 from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
-APP_NAME = "第三方播放器（适用于网易云音乐）"
-VERSION = "1.4.1"
+APP_NAME = "网易云音乐Linux客户端（非官方）"
+VERSION = "1.4.2"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
 PLAYBACK_LOG_LIMIT = 2 * 1024 * 1024
@@ -110,7 +110,29 @@ section[class*="RightContainer_"] { flex: 1 1 0 !important; min-width: 0 !import
 #page_pc_setting #play > .play > * { margin-top: 0 !important; margin-bottom: var(--music-setting-section-gap) !important; }
 #page_pc_setting #play > .play > :last-child { margin-bottom: 0 !important; }
 #page_pc_setting #about .web-about > .item:last-child { margin-bottom: 0 !important; }
-#page_pc_setting #ncm-project-about { padding-top: 12px !important; }
+#page_pc_setting #ncm-project-about { padding-top: 12px !important; scroll-margin-top: 96px; }
+#page_pc_setting .cmd-anchor-link-wrapper { flex-wrap: wrap; }
+#page_pc_setting a[href="#ncm-project-about"] { text-decoration: none; cursor: pointer; }
+#page_pc_setting .ncm-project-selected .cmd-anchor-link-title-active {
+    font-weight: inherit !important; color: var(--colorBlack4, #888) !important; border-color: transparent !important;
+}
+#page_pc_setting .ncm-project-selected .cmd-anchor-link-title-active::after { display: none !important; }
+#page_pc_setting .cmd-anchor-link-title[aria-current="location"] {
+    color: var(--colorBlack, #222) !important; font-weight: bold;
+    box-shadow: inset 0 -3px var(--colorPrimary1, #ff3348);
+}
+#page_pc_setting .ncm-update-options, #page_pc_setting .ncm-update-options label {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+}
+#page_pc_setting .ncm-update-options label { gap: 5px; cursor: pointer; }
+#page_pc_setting .ncm-update-options input { appearance: auto; accent-color: var(--colorPrimary1, #ff3348); }
+#page_pc_setting .ncm-update-options button {
+    background: transparent; border: 1px solid var(--colorBlack7, #8888);
+    font: inherit; color: inherit; padding: 3px 13px; border-radius: 16px; cursor: pointer;
+}
+#page_pc_setting .ncm-update-options button:hover { background: #8882; }
+#page_pc_setting .ncm-update-options button:disabled { opacity: .6; cursor: progress; }
+#page_pc_setting .ncm-update-status:not(:empty), #page_pc_setting #ncm-project-about .item { margin-top: 8px; }
 #page_pc_setting .web-about .link.ncm-project-statement {
     display: block !important;
     margin: 0 !important;
@@ -149,7 +171,6 @@ section[class*="RightContainer_"] { flex: 1 1 0 !important; min-width: 0 !import
     #page_pc_setting { padding-left: 16px !important; padding-right: 16px !important; }
     #page_pc_setting section[id] { flex-direction: column !important; }
     #page_pc_setting section[id] > h3 { width: auto !important; margin-bottom: 12px !important; }
-    #page_pc_setting .cmd-anchor-link-wrapper { flex-wrap: wrap; }
 }
 
 @media (max-width: 720px) {
@@ -260,6 +281,7 @@ from music_downloads import (DOWNLOAD_CONCURRENCY_OPTIONS, FORMATS, DownloadErro
                              DownloadRequest, MusicDownloads, download_target, downloaded_songs, load_preferences,
                              resource_id)
 from quality_service import QualityService
+from release_updates import UpdateChecker
 from stream_player import StreamPlayer, transition_settings
 
 if (Gtk.MAJOR_VERSION, Gtk.MINOR_VERSION) < (3, 24):
@@ -813,6 +835,10 @@ class MusicWindow(Gtk.ApplicationWindow):
                 WebKit2.UserScriptInjectionTime.END, CACHE_SETTINGS_WORLD,
                 ["https://music.163.com/st/webplayer*"], None))
             if not self.is_popup:
+                self.update_dialog = None
+                self.updates = UpdateChecker(app.config_dir / "updates.json", VERSION,
+                                             self.update_status, self.show_release)
+                self.connect("destroy", self.updates.close)
                 manager.register_script_message_handler_in_world("musicDownload", CACHE_SETTINGS_WORLD)
                 manager.connect("script-message-received::musicDownload", self.music_download_message)
                 manager.register_script_message_handler_in_world("cloudUpload", CACHE_SETTINGS_WORLD)
@@ -1462,7 +1488,13 @@ class MusicWindow(Gtk.ApplicationWindow):
         if not value.is_string():
             return
         action = value.to_string()
-        if action == "read":
+        if action == "updates-read":
+            self.updates.refresh()
+        elif action == "updates-check":
+            self.updates.check()
+        elif action in ("updates-on", "updates-off"):
+            self.updates.set_enabled(action == "updates-on")
+        elif action == "read":
             self.show_cache_directory()
         elif action == "choose" and self.cache_chooser is None:
             self.choose_cache_directory()
@@ -1482,6 +1514,58 @@ class MusicWindow(Gtk.ApplicationWindow):
             limit = action.split(":", 1)[1]
             if limit in map(str, DOWNLOAD_CONCURRENCY_OPTIONS):
                 self.change_download_preferences(self.app.download_directory, self.app.download_format, int(limit))
+
+    def update_status(self, version, enabled, running, message):
+        self.deliver_settings("updateSoftwareStatus", version, enabled, running, message)
+
+    def show_release(self, release):
+        from gi.repository import Pango
+
+        if self.update_dialog:
+            self.update_dialog.present()
+            return
+        dialog = Gtk.Dialog(title="软件更新", transient_for=self, destroy_with_parent=True)
+        self.update_dialog = dialog
+        dialog.set_default_size(480, 340)
+        dialog.add_buttons("跳过此版本", Gtk.ResponseType.REJECT, "稍后提醒", Gtk.ResponseType.CANCEL,
+                           "查看并下载", Gtk.ResponseType.ACCEPT)
+        dialog.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_style_context().add_class("suggested-action")
+        box = dialog.get_content_area()
+        box.set_border_width(18)
+        box.set_spacing(10)
+        title = Gtk.Label(xalign=0)
+        title.set_markup(f'<span size="x-large" weight="bold">发现新版本 {GLib.markup_escape_text(release.version)}</span>')
+        box.pack_start(title, False, False, 0)
+        box.pack_start(Gtk.Label(label=f"{APP_NAME}  ·  当前版本 {VERSION}", xalign=0), False, False, 0)
+        heading = Gtk.Label(xalign=0)
+        heading.set_markup("<b>主要更新</b>")
+        box.pack_start(heading, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(90)
+        scroll.add(Gtk.Label(label=release.notes, xalign=0, yalign=0, wrap=True,
+                             wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=True))
+        box.pack_start(scroll, True, True, 0)
+        tip = Gtk.Label(label="建议前往 GitHub 下载新版，或通过已配置的 APT 源升级。",
+                        xalign=0, wrap=True)
+        box.pack_start(tip, False, False, 0)
+
+        def respond(_, response):
+            if response == Gtk.ResponseType.ACCEPT:
+                try:
+                    Gtk.show_uri_on_window(self, release.url, Gdk.CURRENT_TIME)
+                except GLib.Error:
+                    tip.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                    tip.set_text("无法打开浏览器，请复制此地址打开：\n" + release.url)
+                    tip.set_selectable(True)
+                    return
+            elif response == Gtk.ResponseType.REJECT:
+                self.updates.skip(release)
+            dialog.destroy()
+
+        dialog.connect("response", respond)
+        dialog.connect("destroy", lambda *_: setattr(self, "update_dialog", None))
+        dialog.show_all()
 
     def choose_cache_directory(self):
         chooser = Gtk.FileChooserDialog(title="选择音乐缓存存放位置", transient_for=self,
@@ -1565,7 +1649,7 @@ class MusicWindow(Gtk.ApplicationWindow):
         self.webview.run_javascript_in_world("window.updateMusicDownloadPreferences?.(..." + args + ")",
                                             CACHE_SETTINGS_WORLD, None, None, None)
 
-    def deliver_download(self, callback, *args):
+    def deliver_settings(self, callback, *args):
         if self.get_window() and is_player_uri(self.webview.get_uri()):
             script = f"window.{callback}?.(...{json.dumps(args)})"
             self.webview.run_javascript_in_world(script, CACHE_SETTINGS_WORLD, None, None, None)
@@ -1577,12 +1661,12 @@ class MusicWindow(Gtk.ApplicationWindow):
         scan = set()
         self.download_scan = scan
         if clear:
-            self.deliver_download("updateMusicDownloadedSongs", [])
+            self.deliver_settings("updateMusicDownloadedSongs", [])
 
         def publish(found):
             if self.download_scan is scan:
                 self.download_scan = None
-                self.deliver_download("updateMusicDownloadedSongs", sorted(found | scan))
+                self.deliver_settings("updateMusicDownloadedSongs", sorted(found | scan))
             return False
 
         def read():
@@ -1618,14 +1702,14 @@ class MusicWindow(Gtk.ApplicationWindow):
             return
         action = result.get_js_value().to_string()
         if action == "read":
-            self.deliver_download("updateCloudUpload", self.upload_state)
+            self.deliver_settings("updateCloudUpload", self.upload_state)
         elif action == "cancel" and self.upload_job:
             self.stop_upload()
             self.upload_state = dict(self.upload_state, message="正在取消上传…", cancelling=True)
-            self.deliver_download("updateCloudUpload", self.upload_state)
+            self.deliver_settings("updateCloudUpload", self.upload_state)
         elif action == "clear" and not self.upload_job:
             self.upload_state = None
-            self.deliver_download("updateCloudUpload", None)
+            self.deliver_settings("updateCloudUpload", None)
         elif action == "choose" and not self.upload_job and self.cache_chooser is None:
             self.choose_cloud_upload_files()
 
@@ -1709,7 +1793,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                 row.update(phase=phase, detail=detail)
                 if fraction is not None:
                     row["fraction"] = fraction
-                self.deliver_download("updateCloudUploadRow", index, row)
+                self.deliver_settings("updateCloudUploadRow", index, row)
             return False
 
         def finished(message, completed=0):
@@ -1721,7 +1805,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                     elif row["phase"] not in ("uploaded", "failed"):
                         row.update(phase="cancelled" if job["stop"].is_set() else "failed", detail=message)
                 self.upload_state.update(message=message, running=False, cancelling=False)
-                self.deliver_download("updateCloudUpload", self.upload_state, bool(completed))
+                self.deliver_settings("updateCloudUpload", self.upload_state, bool(completed))
             return False
 
         def run(cookies):
@@ -1744,7 +1828,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                 return
             threading.Thread(target=run, args=(cookies,), daemon=True).start()
 
-        self.deliver_download("updateCloudUpload", self.upload_state, False, True)
+        self.deliver_settings("updateCloudUpload", self.upload_state, False, True)
         self.app.manager.get_cookie_manager().get_cookies(HOME_URL, job["cookies"], authorized)
 
     def music_download_message(self, _manager, result):
@@ -1805,7 +1889,7 @@ class MusicWindow(Gtk.ApplicationWindow):
             message = f"进行中 {len(jobs)} 项 · {waiting_label} · 并发上限 {self.app.download_concurrency}"
         else:
             message = self.download_summary or ("下载队列已处理完毕" if self.download_recent else "")
-        self.deliver_download("updateMusicDownloadJob", {"jobs": jobs, "waiting": waiting,
+        self.deliver_settings("updateMusicDownloadJob", {"jobs": jobs, "waiting": waiting,
                                                         "message": message, "recent": self.download_recent}, reveal)
 
     def publish_waiting_downloads(self, force=False):
@@ -1820,7 +1904,7 @@ class MusicWindow(Gtk.ApplicationWindow):
         self.download_waiting_bounds = bounds
         self.download_queue_revision += 1
         self.download_metadata_page = None
-        self.deliver_download("updateMusicDownloadQueue", self.download_queue_revision,
+        self.deliver_settings("updateMusicDownloadQueue", self.download_queue_revision,
                               len(self.download_queue.waiting))
 
     def read_waiting_downloads(self, revision, offset):
@@ -1843,7 +1927,7 @@ class MusicWindow(Gtk.ApplicationWindow):
             else:
                 label = "正在读取歌单…"
             rows.append([title or request.title or label, artist])
-        self.deliver_download("updateWaitingMusicDownloads", revision, offset, rows)
+        self.deliver_settings("updateWaitingMusicDownloads", revision, offset, rows)
         if not missing or self.download_metadata_job or self.download_wait_until:
             return
         ids = sorted(missing)
@@ -1926,7 +2010,7 @@ class MusicWindow(Gtk.ApplicationWindow):
                     and (kind == "cloud" or format_name == self.app.download_format)):
                 if self.download_scan is not None:
                     self.download_scan.add(song)
-                self.deliver_download("markMusicSongDownloaded", song)
+                self.deliver_settings("markMusicSongDownloaded", song)
             return False
 
         def finished(message, songs=None, retry_after=0):

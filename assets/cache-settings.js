@@ -104,7 +104,37 @@
     }
     const projectAbout = document.createElement('section');
     projectAbout.id = 'ncm-project-about';
-    projectAbout.innerHTML = '<h3 class="about-title">关于本软件</h3><div class="about web-about"><section class="item"></section></div>';
+    projectAbout.innerHTML = `
+        <h3 class="about-title">关于本软件</h3>
+        <div class="about web-about">
+            <div class="ncm-update-options">
+                <span class="version"></span>
+                <button type="button" disabled>检查更新</button>
+                <label title="启动后及运行期间每小时向 GitHub 查询最新正式版">
+                    <input type="checkbox" disabled>自动检查更新
+                </label>
+            </div>
+            <div class="ncm-update-status" role="status"></div>
+            <section class="item"></section>
+        </div>`;
+    const version = projectAbout.querySelector('.version');
+    const check = projectAbout.querySelector('button');
+    const automatic = projectAbout.querySelector('input');
+    const updateStatus = projectAbout.querySelector('.ncm-update-status');
+    window.updateSoftwareStatus = (current, enabled, running, message) => {
+        version.textContent = '当前版本 ' + current;
+        automatic.checked = enabled;
+        automatic.disabled = false;
+        check.disabled = running;
+        check.textContent = running ? '正在检查…' : '检查更新';
+        updateStatus.textContent = message;
+    };
+    check.addEventListener('click', event => {
+        if (event.isTrusted) handler.postMessage('updates-check');
+    });
+    automatic.addEventListener('change', event => {
+        if (event.isTrusted) handler.postMessage(automatic.checked ? 'updates-on' : 'updates-off');
+    });
     const statement = document.createElement('p');
     statement.className = 'link ncm-project-statement';
     const source = document.createElement('a');
@@ -116,12 +146,48 @@
         '仅供非商业使用。软件许可不包含音乐、商标或平台服务的授权。请遵守平台服务条款。');
     projectAbout.querySelector('.item').append(statement);
 
+    // Keep navigation in-page. Changing the URL hash would affect the web player's router.
+    const tab = document.createElement('div');
+    tab.className = 'cmd-anchor-link';
+    tab.setAttribute('role', 'listitem');
+    const link = document.createElement('a');
+    link.className = 'cmd-anchor-link-title';
+    link.textContent = link.title = '关于本软件';
+    link.href = '#' + projectAbout.id;
+    tab.append(link);
+    function selectAbout(selected) {
+        tab.parentElement?.classList.toggle('ncm-project-selected', selected);
+        if (selected) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+    }
+    link.addEventListener('click', event => {
+        event.preventDefault();
+        selectAbout(true);
+        projectAbout.scrollIntoView({block: 'start'});
+        check.focus({preventScroll: true});
+    });
+    document.addEventListener('click', event => {
+        if (link.hasAttribute('aria-current') && !tab.contains(event.target) &&
+            tab.parentElement?.contains(event.target)) selectAbout(false);
+    }, true);
+    new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) selectAbout(false);
+    }).observe(projectAbout);
+
     let reference;
     function mount() {
         const about = document.querySelector('#page_pc_setting section#about');
         if (about?.querySelector('.web-about') && about.nextElementSibling !== projectAbout) {
             projectAbout.className = about.className;
             about.after(projectAbout);
+            handler.postMessage('updates-read');
+        }
+        if (about) {
+            const tabs = document.querySelector('#page_pc_setting .cmd-anchor-link-wrapper');
+            if (tabs && tab.parentNode !== tabs) {
+                selectAbout(false);
+                tabs.append(tab);
+            }
         }
         const playback = document.querySelector('#page_pc_setting #play > .play');
         if (!playback) return;

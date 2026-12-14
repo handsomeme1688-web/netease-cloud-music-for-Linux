@@ -37,14 +37,14 @@ config_dir="$config_home/netease-cloud-music"
 rm -f -- "$bin_home/netease-cloud-music" \
   "$data_home/applications/$app_id.desktop" \
   "$data_home/icons/hicolor/"{48x48,512x512}"/apps/$app_id.png" \
-  "$app_dir/"{app,media_service,audio_buffer,audio_cache,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads}.py \
+  "$app_dir/"{app,media_service,audio_buffer,audio_cache,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads,release_updates}.py \
   "$app_dir/assets/"*.{js,svg} "$app_dir/"{uninstall.sh,LICENSE,NOTICE}
 rm -rf -- "$app_dir/__pycache__"
 rmdir -- "$app_dir/assets" "$app_dir" 2>/dev/null || true
 if "$purge"; then
   rm -f -- "$data_dir/cookies.sqlite" "$data_dir/cookies.sqlite-shm" "$data_dir/cookies.sqlite-wal" \
     "$cache_dir/playback.log" "$cache_dir/playback.log.1" \
-    "$config_dir/"{window,audio-cache,downloads,playback-transition,desktop-lyrics}.{json,tmp}
+    "$config_dir/"{window,audio-cache,downloads,playback-transition,desktop-lyrics,updates}.{json,tmp}
   rm -rf -- "$data_dir/webkit" "$cache_dir/webkit"
   if [[ -d "$cache_dir/audio" ]]; then
     find "$cache_dir/audio" -maxdepth 1 -regextype posix-extended -type f \
