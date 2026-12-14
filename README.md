@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/netease-cloud-music-512.png" width="88" height="88" alt="日落声波图标">
-  <h1>Linux 桌面音乐播放器</h1>
+  <h1>网易云音乐Linux客户端（非官方）</h1>
   <p>网易云音乐爱好者独立维护的第三方项目</p>
-  <p><strong>非官方 · 源码公开 · 仅供非商业使用</strong></p>
+  <p><strong>源码公开 · 仅供非商业使用</strong></p>
   <p><b>简体中文</b> · <a href="README.en.md">English</a></p>
   <p><a href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/">项目介绍</a> · <a href="#design">设计与实现</a> · <a href="LICENSE">源码许可</a> · <a href="NOTICE">权利声明</a> · <a href="https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/issues">问题反馈</a></p>
 </div>
