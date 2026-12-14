@@ -32,18 +32,18 @@ nav, .utility, .links { font-size: 15px; font-weight: 550; gap: 34px }
 .repo { padding: 0 17px; border: 1px solid #cbc9c4; border-radius: 30px }
 .repo:hover, .button:hover { border-color: currentColor }
 .hero {
-  display: grid; grid-template-columns: 46% 54%; align-items: center;
-  padding: clamp(68px,7vw,105px) 0 clamp(94px,9vw,142px);
+  display: grid; grid-template-columns: 45% 55%; align-items: center;
+  padding: clamp(56px,5vw,84px) 0 clamp(72px,6vw,100px);
 }
 .release, .release span { display: inline-flex; align-items: center }
 .release { gap: 9px; font-size: 14px; font-weight: 530; color: var(--muted) }
 .release span { font: bold 13px/1 var(--mono); gap: 7px; color: #bf2027; border-radius: 22px; padding: 7px 11px; background: #fbe8e5 }
 .release .i { width: 15px; height: 15px }
-h1 { font-size: clamp(44px,5.1vw,74px); line-height: 1.16; letter-spacing: -.055em; margin: 23px 0 24px; font-weight: 800 }
+h1 { font-size: min(4.85vw,68px); line-height: 1.16; letter-spacing: -.055em; margin: 23px 0 24px; font-weight: 800 }
 h1 em { color: var(--accent); font-style: normal; letter-spacing: -.066em }
 h1:lang(zh) em { margin-right: .06em }
 h1 span { color: #bd2228; font-size: max(12px,.35em); letter-spacing: -.02em; white-space: nowrap; vertical-align: .32em }
-:lang(en) h1 { font-size: clamp(31px,3.7vw,54px); line-height: 1.12; font-weight: 750 }
+:lang(en) h1 { font-size: clamp(31px,3.6vw,51px); line-height: 1.12; font-weight: 750 }
 :lang(en) h1, :lang(en) h1 em { letter-spacing: -.048em }
 .intro > p { font-size: clamp(16px,1.32vw,19px); line-height: 1.85; color: var(--muted); width: min(92%,23em); text-wrap: balance }
 .intro > p span { white-space: nowrap }
@@ -55,35 +55,9 @@ h1 span { color: #bd2228; font-size: max(12px,.35em); letter-spacing: -.02em; wh
 .primary:hover { color: white; background: #c51921; border-color: transparent }
 .intro small { color: #68676a; font-size: clamp(12px,1.6vw,14px); text-wrap: balance }
 
-/* The sleeve and vinyl share one square coordinate system. */
-.album { width: 65%; margin-left: 5%; aspect-ratio: 1; position: relative; isolation: isolate }
-.album::before {
-  content: ""; position: absolute; inset: -16% -53% -20% -22%; z-index: -1;
-  background: radial-gradient(ellipse 44% 39% at 44% 61%,#e07e5245,transparent),
-              radial-gradient(ellipse 33% 29% at 67% 71%,#9c847336,transparent);
-}
-.sleeve, .record { position: absolute; top: 0; left: 0; width: 100%; height: 100% }
-.sleeve {
-  transform: rotate(-8deg); border-radius: 3px;
-  box-shadow: 0 1px 1px #21130d70, 2px 3px 2px #823a2f, 7px 10px 13px #38141731, 9px 30px 35px -12px #39110d40;
-}
-.record {
-  transform: translate(46%,2%) scale(.985); transition: transform .7s cubic-bezier(.2,.7,.2,1);
-  border-radius: 50%; background: #121213;
-  box-shadow: 0 1px 0 1px #2d2b2a,inset 0 1px 2px #fcfaf466,0 6px 9px #1a090732, 0 24px 34px -14px #2012086b;
-}
-.album:hover .record { transform: translate(51%,2%) scale(.985) rotate(18deg) }
-.record::before, .record::after, .label, .label::after { content: ""; position: absolute; border-radius: 50% }
-.record::before {
-  inset: 1.1%;
-  background:
-    repeating-radial-gradient(circle,#ffffff12 0,transparent 1.3px,#0006 2.1px,transparent 3.3px),
-    conic-gradient(from 10deg,#101010,#4b4a49 21deg,#181819 49deg,#080809 80deg,#212021 102deg,#09090b 112deg,#585652 153deg,#141417 175deg,#414042 210deg,#0b0b0c 240deg,#2e2c2c 295deg,#09090a 320deg,#373633 343deg,#101010);
-}
-.record::after { inset: 0; background: radial-gradient(circle,transparent 32%,#0008 32.4%,transparent 33%,transparent 40%,#0009 40.5%,transparent 41%,transparent 51%,#0007 51.4%,transparent 52%,transparent 61%,#0008 61.4%,transparent 62%) }
-.label { inset: 32%; color: #ffe4bf; background: #d93723; border: 1px solid #100e0d; display: grid; align-content: space-around; text-align: center; font: 700 clamp(8px,.8vw,12px) var(--mono); letter-spacing: .14em; box-shadow: 0 0 0 6px #131113 }
-.label::after { inset: 45%; background: #c2aa93; box-shadow: inset 0 3px 4px #150000f0 }
-.label::before { content: ""; position: absolute; inset: 8%; border: 1px solid #fcdbb38c; border-radius: 50% }
+.player-shot .screenshot { border-radius: 13px; box-shadow: 0 18px 56px -26px #fa855969 }
+.preview-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #bc2227 }
+.preview-link:hover { text-decoration: underline }
 
 .feature-area { background: #f0eee9; padding: clamp(64px,7vw,98px) 0 }
 .section-heading { justify-content: space-between; gap: 20px }
@@ -91,7 +65,7 @@ h2 { font-size: clamp(30px,3vw,44px); font-weight: 740; line-height: 1.23; lette
 .link { width: fit-content; flex: none; gap: 5px; color: #bc2227; font-weight: 580; font-size: 15px }
 .features { display: grid; grid-template-columns: 57% auto; gap: 7%; align-items: center; margin-top: 56px }
 .screenshot { display: block; position: relative; cursor: zoom-in }
-.screenshot img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 18px 44px -8px #251d1840,0 1px 5px #20191419 }
+.screenshot img { display: block; width: 100%; height: auto; border-radius: 13px; box-shadow: 0 22px 46px -18px #431d1542, 0 0 0 1px #3c181116 }
 .screenshot span, dialog button { position: absolute; top: 12px; right: 12px; color: #fff; border-radius: 50%; display: grid; place-items: center; width: 38px; height: 38px; background: #17171ad9 }
 .screenshot span { opacity: 0; transition: opacity .2s }
 .screenshot:hover span, .screenshot:focus span { opacity: 1 }
@@ -118,8 +92,8 @@ details[open] summary { padding-bottom: 6px }
 .split details p { margin: 6px 0 22px; overflow-wrap: anywhere }
 .rights > div + div { border-top: 1px solid var(--line); padding-top: 25px; margin-top: 25px }
 .rights .link { margin-top: 10px }
-figure { margin: 0 }
-figcaption { margin-top: 23px; font-size: 13px; color: var(--muted); text-align: center }
+figure { margin: 0; min-width: 0 }
+figcaption { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 18px; margin-top: 18px; font-size: 13px; color: var(--muted); text-align: center }
 footer { background: #201f22; color: #fff; padding: 42px 0 }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; justify-content: space-between }
 footer .brand { font-size: 17px }
@@ -129,13 +103,13 @@ footer small { width: 100%; font-size: 13px; color: #c4c2c5 }
 dialog { padding: 0; border: 0; border-radius: 10px; background: transparent }
 dialog::backdrop { background: #161315da }
 dialog img { display: block; max-width: 94vw; max-height: 90vh; width: auto; height: auto }
-dialog button { background: #1a191b; box-shadow: 0 0 0 1px #ffffff55 }
+dialog button { position: fixed; top: 10px; right: 10px; background: #1a191b; box-shadow: 0 0 0 1px #ffffff55 }
 html:has(dialog[open]) { overflow: hidden }
 
 @media (max-width: 1100px) {
   .wrap { width: 89% }
+  h1 { font-size: 5vw }
   nav { gap: 22px }
-  .hero { grid-template-columns: 49% 51% }
   .button { padding: 0 19px; min-height: 50px; font-size: 15px }
   .features { grid-template-columns: 53% auto; gap: 5% }
   .feature-list { gap: 20px }
@@ -146,7 +120,7 @@ html:has(dialog[open]) { overflow: hidden }
   nav { display: none }
   .brand { font-size: 18px }
   header { height: 76px }
-  .hero { grid-template-columns: 51% 49% }
+  .hero { grid-template-columns: 48% 52% }
   .button { font-size: 14px; gap: 6px; padding: 0 16px }
   .actions { gap: 10px }
   .features { display: flex; flex-direction: column; gap: 48px; margin-top: 36px }
@@ -164,13 +138,13 @@ html:has(dialog[open]) { overflow: hidden }
   .utility { gap: 14px }
   .utility a { font-size: 13px; gap: 4px }
   .repo { border: none; padding: 0 }
-  .hero { display: flex; flex-direction: column; text-align: center; gap: 56px; padding: 44px 0 70px }
+  .hero { display: flex; flex-direction: column; text-align: center; gap: 36px; padding: 40px 0 50px }
   h1, :lang(en) h1 { font-size: min(12vw,64px); margin: 19px 0 }
   :lang(en) h1 { font-size: min(8.4vw,54px) }
   .intro > p, :lang(en) .intro > p { margin-inline: auto; width: min(100%,24em); font-size: 16px; line-height: 1.75 }
   .actions { justify-content: center; margin: 26px 0 14px }
   .intro small, .release { font-size: clamp(12px,3.4vw,13px) }
-  .album { width: min(60%,295px); margin: 0 25% 0 0 }
+  .player-shot { width: 100% }
   .feature-area, .split { padding: 55px 0 }
   h2 { font-size: 29px; text-wrap: balance }
   .section-heading { align-items: start; flex-direction: column; gap: 12px }
