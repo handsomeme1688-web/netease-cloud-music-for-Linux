@@ -11,9 +11,9 @@ I listen to NetEase Cloud Music on Linux. I extended the web player with **music
 
 > **Authorization**　This personal project is independent of NetEase. Its noncommercial source license is separate from permission to access the platform. Authorization for third-party client access remains unconfirmed. See sections 8.5 and 10 of the [NetEase Cloud Music terms](https://st.music.163.com/official-terms/service).
 
-![Playlist, playback controls and the default audio quality menu](website/static/player.png)
+![A track playing in the Liked Songs playlist with desktop lyrics highlighted word by word below the window](website/static/desktop-lyrics.png)
 
-<p align="center"><sub>Playback and audio quality in an earlier release. The account bar and personal sidebar have been cropped out.</sub></p>
+<p align="center"><sub>Playlist playback with desktop lyrics · Press Ctrl+D to show or hide lyrics</sub></p>
 
 ## What the desktop app adds
 
@@ -25,6 +25,10 @@ I listen to NetEase Cloud Music on Linux. I extended the web player with **music
 | [Desktop lyrics](desktop_lyrics.py) | Press `Ctrl+D` for word-by-word highlighting and scrolling lines. Move or lock the lyrics window and adjust its opacity. |
 
 **Playback and download quality are separate settings.** The four download presets are high-quality MP3, lossless FLAC, studio master and immersive surround. The service grants playback and download rights separately for each track. Playback also depends on local codec support. Protected downloads retain their original NCM format.
+
+| Playback settings | Download settings |
+| :---: | :---: |
+| [![Default audio quality, a six-second crossfade and desktop lyrics](website/static/playback-settings.png)](website/static/playback-settings.png) | [![Cache and download folders, audio quality and simultaneous downloads](website/static/download-settings.png)](website/static/download-settings.png) |
 
 <a id="design"></a>
 ## Design and implementation
@@ -56,19 +60,6 @@ python3 -m unittest discover -s tests -v
 
 ## Existing installations and maintenance
 
-<details>
-<summary>View the About screen and update notification</summary>
-
-**Settings → About this app in 1.4.3**
-
-![Current version, manual check and automatic update check in Settings](website/static/settings.png)
-
-**Update notification in 1.4.2 when 1.4.3 was released**
-
-![The new version, four release highlights and the download button](website/static/update.png)
-
-</details>
-
 - **Check for updates.** Starting with 1.4.2, Settings → About this app shows the current version, a manual check and an automatic check toggle. By default, the app queries GitHub for the latest stable release about 10 seconds after startup and hourly thereafter, without sending music account data. Review the version and highlights, postpone for 24 hours, skip that version or open its release page. Manual checks include skipped versions. Users on 1.4.1 or earlier need to upgrade once through their existing installation channel.
 - **Report a problem.** Include your distribution, desktop, app version, steps to reproduce and output from `netease-cloud-music --check`. Remove personal information and credentials first.
 - **Identify older versions.** Use `type -a netease-cloud-music` to check user and system launchers. Open Settings → About this app to see which version is running.
@@ -77,7 +68,7 @@ python3 -m unittest discover -s tests -v
 
 ## License and third-party rights
 
-A fan maintains this project independently of NetEase. The NetEase Cloud Music logo in the app icon, the service interface and album covers in the screenshots belong to their respective rights holders.
+A fan maintains this project independently of NetEase. The NetEase Cloud Music logo and the platform interface, album covers and lyrics shown in the screenshots belong to their respective rights holders.
 
 The original code, documentation and artwork are source-available under [PolyForm Noncommercial 1.0.0](LICENSE). Use is limited to the purposes permitted by the license. Follow its distribution terms and retain the required notice in [NOTICE](NOTICE). Dependencies retain their own licenses.
 
