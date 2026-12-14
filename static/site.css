@@ -56,21 +56,20 @@ h1 span { color: #bd2228; font-size: max(12px,.35em); letter-spacing: -.02em; wh
 .intro small { color: #68676a; font-size: clamp(12px,1.6vw,14px); text-wrap: balance }
 
 .player-shot .screenshot { border-radius: 13px; box-shadow: 0 18px 56px -26px #fa855969 }
-.preview-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #bc2227 }
-.preview-link:hover { text-decoration: underline }
 
 .feature-area { background: #f0eee9; padding: clamp(64px,7vw,98px) 0 }
 .section-heading { justify-content: space-between; gap: 20px }
 h2 { font-size: clamp(30px,3vw,44px); font-weight: 740; line-height: 1.23; letter-spacing: -.045em }
 .link { width: fit-content; flex: none; gap: 5px; color: #bc2227; font-weight: 580; font-size: 15px }
-.features { display: grid; grid-template-columns: 57% auto; gap: 7%; align-items: center; margin-top: 56px }
+.features { display: flex; align-items: center; gap: 7%; margin-top: 56px }
+.features + .features { flex-direction: row-reverse; padding-top: 56px; border-top: 1px solid #d7d4cc }
+.features figure { flex: 0 0 57% }
 .screenshot { display: block; position: relative; cursor: zoom-in }
 .screenshot img { display: block; width: 100%; height: auto; border-radius: 13px; box-shadow: 0 22px 46px -18px #431d1542, 0 0 0 1px #3c181116 }
 .screenshot span, dialog button { position: absolute; top: 12px; right: 12px; color: #fff; border-radius: 50%; display: grid; place-items: center; width: 38px; height: 38px; background: #17171ad9 }
 .screenshot span { opacity: 0; transition: opacity .2s }
 .screenshot:hover span, .screenshot:focus span { opacity: 1 }
 .feature-list { display: grid; gap: 26px }
-.library { grid-template-columns: repeat(3, 1fr); gap: 4%; margin-top: 44px; padding-bottom: 44px; border-bottom: 1px solid #d7d4cc }
 .feature-list > div { position: relative; padding-left: 44px }
 .feature-list .i { width: 25px; height: 25px; position: absolute; top: 3px; left: 0; color: var(--accent) }
 h3 { font-size: 20px; line-height: 1.4; letter-spacing: -.02em }
@@ -111,7 +110,8 @@ html:has(dialog[open]) { overflow: hidden }
   h1 { font-size: 5vw }
   nav { gap: 22px }
   .button { padding: 0 19px; min-height: 50px; font-size: 15px }
-  .features { grid-template-columns: 53% auto; gap: 5% }
+  .features { gap: 5% }
+  .features figure { flex-basis: 53% }
   .feature-list { gap: 20px }
   .feature-list p { font-size: 15px }
   .split { gap: 6% }
@@ -123,9 +123,10 @@ html:has(dialog[open]) { overflow: hidden }
   .hero { grid-template-columns: 48% 52% }
   .button { font-size: 14px; gap: 6px; padding: 0 16px }
   .actions { gap: 10px }
-  .features { display: flex; flex-direction: column; gap: 48px; margin-top: 36px }
+  .features, .features + .features { flex-direction: column; gap: 36px; margin-top: 36px }
+  .features + .features { padding-top: 36px }
+  .features figure { width: 100%; flex: none }
   .feature-list { grid-template-columns: 1fr; gap: 24px }
-  .library { margin-top: 32px; padding-bottom: 32px }
   .split { display: block }
   .split > div + div { margin-top: 38px }
 }
@@ -148,7 +149,7 @@ html:has(dialog[open]) { overflow: hidden }
   .feature-area, .split { padding: 55px 0 }
   h2 { font-size: 29px; text-wrap: balance }
   .section-heading { align-items: start; flex-direction: column; gap: 12px }
-  .features { gap: 40px; margin-top: 26px }
+  .features { gap: 26px; margin-top: 26px }
   .feature-list > div { padding-left: 38px }
   .feature-list .i { width: 22px; height: 22px }
   h3 { font-size: 18px }
@@ -156,7 +157,7 @@ html:has(dialog[open]) { overflow: hidden }
   summary { font-size: 16px }
   footer .wrap { flex-direction: column; align-items: start }
   .links { flex-wrap: wrap; gap: 12px; font-size: 13px }
-  .screenshot span { opacity: 1; height: 30px; width: 30px; right: 7px; top: auto; bottom: 7px }
+  .screenshot span { opacity: 1; height: 30px; width: 30px; right: 7px; top: 25% }
 }
 @media (max-width: 440px) {
   .utility .i { display: none }
