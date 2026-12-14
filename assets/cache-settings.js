@@ -109,9 +109,11 @@
         <div class="about web-about">
             <div class="ncm-update-options">
                 <span class="version"></span>
-                <button type="button" disabled>检查更新</button>
+                <button type="button" class="cmd-button cmd-button-outlineSec cmd-button-size-m cmd-button-outline-sec" disabled>
+                    <span class="cmd-button-content">检查更新</span>
+                </button>
                 <label title="启动后及运行期间每小时向 GitHub 查询最新正式版">
-                    <input type="checkbox" disabled>自动检查更新
+                    <input type="checkbox" disabled><span aria-hidden="true"></span>自动检查更新
                 </label>
             </div>
             <div class="ncm-update-status" role="status"></div>
@@ -126,7 +128,7 @@
         automatic.checked = enabled;
         automatic.disabled = false;
         check.disabled = running;
-        check.textContent = running ? '正在检查…' : '检查更新';
+        check.firstElementChild.textContent = running ? '正在检查…' : '检查更新';
         updateStatus.textContent = message;
     };
     check.addEventListener('click', event => {
@@ -142,12 +144,12 @@
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
     source.textContent = '项目源码与许可';
-    statement.append('这是爱好者独立维护的非官方客户端。', source,
-        '仅供非商业使用。软件许可不包含音乐、商标或平台服务的授权。请遵守平台服务条款。');
+    statement.append('本软件由爱好者独立维护，仅供非商业使用。音乐、商标等权利归各自权利人所有。 ', source);
     projectAbout.querySelector('.item').append(statement);
 
     // Keep navigation in-page. Changing the URL hash would affect the web player's router.
     const tab = document.createElement('div');
+    tab.id = 'ncm-project-tab';
     tab.className = 'cmd-anchor-link';
     tab.setAttribute('role', 'listitem');
     const link = document.createElement('a');
@@ -157,6 +159,7 @@
     tab.append(link);
     function selectAbout(selected) {
         tab.parentElement?.classList.toggle('ncm-project-selected', selected);
+        link.classList.toggle('cmd-anchor-link-title-active', selected);
         if (selected) link.setAttribute('aria-current', 'location');
         else link.removeAttribute('aria-current');
     }
@@ -176,20 +179,26 @@
 
     let reference;
     function mount() {
-        const about = document.querySelector('#page_pc_setting section#about');
+        const page = document.getElementById('page_pc_setting');
+        if (!page) return;
+        const about = page.querySelector('section#about');
         if (about?.querySelector('.web-about') && about.nextElementSibling !== projectAbout) {
+            page.querySelector('#ncm-project-about')?.remove();
             projectAbout.className = about.className;
             about.after(projectAbout);
             handler.postMessage('updates-read');
         }
         if (about) {
-            const tabs = document.querySelector('#page_pc_setting .cmd-anchor-link-wrapper');
+            // The fixed header and the scrolling settings pane are siblings.
+            const tabs = page.parentElement.querySelector('.cmd-anchor-link-wrapper');
             if (tabs && tab.parentNode !== tabs) {
-                selectAbout(false);
+                tabs.querySelector('#ncm-project-tab')?.remove();
+                tabs.classList.add('ncm-settings-tabs');
                 tabs.append(tab);
+                selectAbout(false);
             }
         }
-        const playback = document.querySelector('#page_pc_setting #play > .play');
+        const playback = page.querySelector('#play > .play');
         if (!playback) return;
         if (row.parentNode !== playback) {
             playback.appendChild(row);
