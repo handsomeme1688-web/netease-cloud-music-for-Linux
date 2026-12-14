@@ -1,6 +1,6 @@
 # Both the Debian package and the per-user installer ship the same player.
 app_id=io.github.neteasecloudmusic.WebPlayer
-app_sources=("$source_dir"/{app,media_service,audio_cache,audio_buffer,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads}.py)
+app_sources=("$source_dir"/{app,media_service,audio_cache,audio_buffer,quality_service,stream_player,desktop_lyrics,music_downloads,cloud_uploads,release_updates}.py)
 
 install_music_files() {
   local app_dir=$1 data_dir=$2 size

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Player for NetEase Cloud Music (Unofficial)
-Name[zh_CN]=第三方播放器（适用于网易云音乐）
+Name=NetEase Cloud Music Client for Linux (Unofficial)
+Name[zh_CN]=网易云音乐Linux客户端（非官方）
 GenericName=Music Player
 GenericName[zh_CN]=音乐播放器
 Comment=Independent Linux client for the NetEase Cloud Music web player

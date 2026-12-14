@@ -42,6 +42,11 @@ class DesktopInstallTests(unittest.TestCase):
             self.assertTrue(all(icon.is_file() for icon in installed))
             self.assertEqual(run(launcher, "--version").strip(), VERSION)
             script = data / "netease-cloud-music/app/app.py"
+            checker = script.parent / "release_updates.py"
+            self.assertTrue(checker.is_file())
+            preferences = home / "config/netease-cloud-music/updates.json"
+            preferences.parent.mkdir(parents=True, exist_ok=True)
+            preferences.write_text('{"enabled": false}')
             notices = [script.parent / name for name in ("LICENSE", "NOTICE")]
             for notice in notices:
                 self.assertEqual(notice.read_bytes(), (ROOT / notice.name).read_bytes())
@@ -53,5 +58,8 @@ class DesktopInstallTests(unittest.TestCase):
             run("bash", "install.sh")
             run("bash", "uninstall.sh")
             self.assertEqual(legacy.read_text(), other)
-            for path in (desktop, launcher, script, *installed, *notices):
+            for path in (desktop, launcher, script, checker, *installed, *notices):
                 self.assertFalse(path.exists(), path)
+            self.assertEqual(preferences.read_text(), '{"enabled": false}')
+            run("bash", "uninstall.sh", "--purge")
+            self.assertFalse(preferences.exists())
