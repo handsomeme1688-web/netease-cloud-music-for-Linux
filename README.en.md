@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/netease-cloud-music-512.png" width="88" height="88" alt="Sunset and sound waves">
-  <h1>A desktop music player for Linux</h1>
+  <h1>NetEase Cloud Music Client for Linux (Unofficial)</h1>
   <p>An independent project by a NetEase Cloud Music listener</p>
-  <p><strong>Unofficial · Source available · Noncommercial use only</strong></p>
+  <p><strong>Source available · Noncommercial use only</strong></p>
   <p><a href="README.md">简体中文</a> · <b>English</b></p>
   <p><a href="https://handsomeme1688-web.github.io/netease-cloud-music-for-Linux/en/">Website</a> · <a href="#design">Design</a> · <a href="LICENSE">License</a> · <a href="NOTICE">Rights notice</a> · <a href="https://github.com/handsomeme1688-web/netease-cloud-music-for-Linux/issues">Issues</a></p>
 </div>

@@ -22,12 +22,12 @@ button { border: 0; background: none; padding: 0 }
 .i { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; flex: none }
 .wrap { width: min(84%, 1192px); margin-inline: auto }
 header, nav, .brand, .utility, .utility a, .actions, .button, .section-heading, .link, summary, .links { display: flex; align-items: center }
-header { justify-content: space-between; height: 92px; position: relative }
-.brand { gap: 10px; font-size: 21px; line-height: 1.1; font-weight: 750; letter-spacing: -.04em }
+header { justify-content: space-between; height: 92px; gap: 12px }
+.brand { gap: 10px; font-size: clamp(15px,1.45vw,20px); line-height: 1.25; font-weight: 750; letter-spacing: -.035em }
 .brand img { flex-shrink: 0 }
+.brand span span { white-space: nowrap }
 nav, .utility, .links { font-size: 15px; font-weight: 550; gap: 34px }
-nav { position: absolute; left: 50%; transform: translateX(-50%) }
-.utility { gap: 25px }
+.utility { gap: 25px; white-space: nowrap }
 .utility a { gap: 6px; font-size: 14px; min-height: 40px }
 .repo { padding: 0 17px; border: 1px solid #cbc9c4; border-radius: 30px }
 .repo:hover, .button:hover { border-color: currentColor }
@@ -39,9 +39,11 @@ nav { position: absolute; left: 50%; transform: translateX(-50%) }
 .release { gap: 9px; font-size: 14px; font-weight: 530; color: var(--muted) }
 .release span { font: bold 13px/1 var(--mono); gap: 7px; color: #bf2027; border-radius: 22px; padding: 7px 11px; background: #fbe8e5 }
 .release .i { width: 15px; height: 15px }
-h1 { font-size: clamp(47px,5.55vw,82px); line-height: 1.14; letter-spacing: -.055em; margin: 23px 0 24px; font-weight: 800 }
+h1 { font-size: clamp(44px,5.1vw,74px); line-height: 1.16; letter-spacing: -.055em; margin: 23px 0 24px; font-weight: 800 }
 h1 em { color: var(--accent); font-style: normal; letter-spacing: -.066em }
-:lang(en) h1 { font-size: clamp(42px,4.94vw,73px); line-height: 1.07; font-weight: 750; word-spacing: .025em }
+h1:lang(zh) em { margin-right: .06em }
+h1 span { color: #bd2228; font-size: max(12px,.35em); letter-spacing: -.02em; white-space: nowrap; vertical-align: .32em }
+:lang(en) h1 { font-size: clamp(31px,3.7vw,54px); line-height: 1.12; font-weight: 750 }
 :lang(en) h1, :lang(en) h1 em { letter-spacing: -.048em }
 .intro > p { font-size: clamp(16px,1.32vw,19px); line-height: 1.85; color: var(--muted); width: min(92%,23em); text-wrap: balance }
 .intro > p span { white-space: nowrap }
@@ -51,7 +53,7 @@ h1 em { color: var(--accent); font-style: normal; letter-spacing: -.066em }
 .button:hover { transform: translateY(-2px) }
 .primary { color: #fff; border-color: transparent; background: var(--accent); box-shadow: 0 5px 18px #df292c23 }
 .primary:hover { color: white; background: #c51921; border-color: transparent }
-.intro small { color: #68676a; font-size: 14px }
+.intro small { color: #68676a; font-size: clamp(12px,1.6vw,14px); text-wrap: balance }
 
 /* The sleeve and vinyl share one square coordinate system. */
 .album { width: 65%; margin-left: 5%; aspect-ratio: 1; position: relative; isolation: isolate }
@@ -156,18 +158,18 @@ html:has(dialog[open]) { overflow: hidden }
 @media (max-width: 720px) {
   .wrap { width: 88% }
   header { height: 70px }
-  .brand { font-size: 17px; gap: 6px }
+  .brand { font-size: clamp(12px,3.7vw,17px); gap: 6px }
+  .brand span span { display: block }
   .brand img { width: 32px; height: 32px }
-  header .brand:lang(en) { max-width: 144px; font-size: 15px }
   .utility { gap: 14px }
   .utility a { font-size: 13px; gap: 4px }
   .repo { border: none; padding: 0 }
   .hero { display: flex; flex-direction: column; text-align: center; gap: 56px; padding: 44px 0 70px }
-  h1, :lang(en) h1 { font-size: clamp(42px,11.5vw,64px); margin: 19px 0 }
-  :lang(en) h1 { font-size: clamp(36px,10.1vw,59px) }
+  h1, :lang(en) h1 { font-size: min(12vw,64px); margin: 19px 0 }
+  :lang(en) h1 { font-size: min(8.4vw,54px) }
   .intro > p, :lang(en) .intro > p { margin-inline: auto; width: min(100%,24em); font-size: 16px; line-height: 1.75 }
   .actions { justify-content: center; margin: 26px 0 14px }
-  .intro small, .release { font-size: 13px }
+  .intro small, .release { font-size: clamp(12px,3.4vw,13px) }
   .album { width: min(60%,295px); margin: 0 25% 0 0 }
   .feature-area, .split { padding: 55px 0 }
   h2 { font-size: 29px; text-wrap: balance }
@@ -181,6 +183,9 @@ html:has(dialog[open]) { overflow: hidden }
   footer .wrap { flex-direction: column; align-items: start }
   .links { flex-wrap: wrap; gap: 12px; font-size: 13px }
   .screenshot span { opacity: 1; height: 30px; width: 30px; right: 7px; top: auto; bottom: 7px }
+}
+@media (max-width: 440px) {
+  .utility .i { display: none }
 }
 @media (max-width: 380px) {
   .wrap { width: 91% }
