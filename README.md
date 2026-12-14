@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/netease-cloud-music-512.png" width="88" height="88" alt="日落声波图标">
+  <img src="website/static/icon.png" width="88" height="88" alt="日落声波图标">
   <h1>网易云音乐Linux客户端（非官方）</h1>
   <p>网易云音乐爱好者独立维护的第三方项目</p>
   <p><strong>源码公开 · 仅供非商业使用</strong></p>
@@ -58,7 +58,7 @@ python3 -m unittest discover -s tests -v
 
 - **检查更新**　从 1.4.2 起，设置 → 关于本软件可查看版本、手动检查或关闭自动检查。默认在启动约 10 秒后和运行期间每小时向 GitHub 查询最新正式版，独立请求不携带音乐账号信息。有新版时显示版本号和主要改动，可稍后提醒（24 小时）、跳过该版本或打开发布页。手动检查也能查看已跳过的版本。1.4.1 及更早版本需先通过原安装渠道升级一次。
 - **反馈问题**　请提供发行版、桌面环境、版本、复现步骤和 `netease-cloud-music --check` 的输出。提交前请移除账号、凭据等个人信息。
-- **识别旧版本**　`type -a netease-cloud-music` 可以检查用户目录和系统目录中的启动项。新图标和第三方标识随源码更新，历史发布包保留原貌。
+- **识别旧版本**　`type -a netease-cloud-music` 可以检查用户目录和系统目录中的启动项。打开「设置 → 关于本软件」可核对运行中的版本。
 - **保留数据卸载**　系统包可用 `sudo apt remove netease-cloud-music-webkit`，用户安装可在对应源码目录运行 `bash uninstall.sh`。默认保留登录、设置、缓存和已下载歌曲。
 - **维护项目网站**　源文件位于 `website/`，可用 `python3 -m http.server --directory website` 本地预览。发布时只同步网站文件到 `gh-pages` 的根目录，保留 `apt/` 及 `.nojekyll`。
 

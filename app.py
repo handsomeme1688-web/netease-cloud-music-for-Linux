@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 APP_ID = "io.github.neteasecloudmusic.WebPlayer"
 APP_NAME = "网易云音乐Linux客户端（非官方）"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 HOME_URL = "https://music.163.com/st/webplayer"
 STORAGE_NAME = "netease-cloud-music"
 PLAYBACK_LOG_LIMIT = 2 * 1024 * 1024
@@ -110,29 +110,49 @@ section[class*="RightContainer_"] { flex: 1 1 0 !important; min-width: 0 !import
 #page_pc_setting #play > .play > * { margin-top: 0 !important; margin-bottom: var(--music-setting-section-gap) !important; }
 #page_pc_setting #play > .play > :last-child { margin-bottom: 0 !important; }
 #page_pc_setting #about .web-about > .item:last-child { margin-bottom: 0 !important; }
-#page_pc_setting #ncm-project-about { padding-top: 12px !important; scroll-margin-top: 96px; }
-#page_pc_setting .cmd-anchor-link-wrapper { flex-wrap: wrap; }
-#page_pc_setting a[href="#ncm-project-about"] { text-decoration: none; cursor: pointer; }
-#page_pc_setting .ncm-project-selected .cmd-anchor-link-title-active {
-    font-weight: inherit !important; color: var(--colorBlack4, #888) !important; border-color: transparent !important;
+/* The settings header is outside the scrolling page. Use its native active underline. */
+.ncm-settings-tabs { flex-wrap: wrap !important; }
+.ncm-settings-tabs a[href="#ncm-project-about"] {
+    display: block !important; text-decoration: none !important; cursor: pointer;
 }
-#page_pc_setting .ncm-project-selected .cmd-anchor-link-title-active::after { display: none !important; }
-#page_pc_setting .cmd-anchor-link-title[aria-current="location"] {
-    color: var(--colorBlack, #222) !important; font-weight: bold;
-    box-shadow: inset 0 -3px var(--colorPrimary1, #ff3348);
+.ncm-project-selected .cmd-anchor-link-title-active:not([aria-current]) {
+    color: var(--colorBlack5, #7e8492) !important;
 }
-#page_pc_setting .ncm-update-options, #page_pc_setting .ncm-update-options label {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+.ncm-project-selected .cmd-anchor-link-title-active:not([aria-current])::after { display: none !important; }
+@media (max-width: 820px) {
+    .ncm-settings-tabs .cmd-anchor-link-title { margin-right: 12px !important; }
 }
-#page_pc_setting .ncm-update-options label { gap: 5px; cursor: pointer; }
-#page_pc_setting .ncm-update-options input { appearance: auto; accent-color: var(--colorPrimary1, #ff3348); }
-#page_pc_setting .ncm-update-options button {
-    background: transparent; border: 1px solid var(--colorBlack7, #8888);
-    font: inherit; color: inherit; padding: 3px 13px; border-radius: 16px; cursor: pointer;
+#ncm-project-about .web-about { margin-top: 0 !important; min-width: 0; }
+#ncm-project-about .ncm-update-options, #ncm-project-about label {
+    display: flex !important; align-items: center; gap: 8px;
+    font-size: 14px !important; font-weight: 400 !important; line-height: 20px !important;
+    color: var(--colorBlack2, #40495a) !important;
 }
-#page_pc_setting .ncm-update-options button:hover { background: #8882; }
-#page_pc_setting .ncm-update-options button:disabled { opacity: .6; cursor: progress; }
-#page_pc_setting .ncm-update-status:not(:empty), #page_pc_setting #ncm-project-about .item { margin-top: 8px; }
+#ncm-project-about .ncm-update-options { flex-wrap: wrap; column-gap: 16px; }
+#ncm-project-about .version { margin: 0 !important; line-height: inherit !important; }
+#ncm-project-about button {
+    appearance: none !important; background: transparent !important; cursor: pointer;
+    border: 1px solid var(--colorBlack10, #2832481a) !important; border-radius: 14px !important;
+    display: inline-flex !important; align-items: center; height: 28px !important; padding: 0 12px !important;
+    font: inherit !important; line-height: 18px !important; color: inherit !important;
+}
+#ncm-project-about button:hover { background: var(--colorBlack12, #28324808) !important; }
+#ncm-project-about button:disabled { opacity: .6; cursor: progress; }
+#ncm-project-about label { position: relative; white-space: nowrap; cursor: pointer; }
+#ncm-project-about input { position: absolute; opacity: 0; width: 16px; height: 16px; cursor: pointer; }
+#ncm-project-about input + span {
+    display: grid; place-items: center; box-sizing: border-box; width: 16px; height: 16px;
+    border: 1px solid var(--colorBlack7, #a3aab8); border-radius: 4px;
+}
+#ncm-project-about input:checked + span { background: var(--colorPrimary1, #ff3a3a); border-color: transparent; }
+#ncm-project-about input:checked + span::after {
+    content: ''; width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+#ncm-project-about input:focus-visible + span { outline: 2px solid var(--colorPrimary1, #ff3a3a); outline-offset: 2px; }
+#ncm-project-about .ncm-update-status:not(:empty), #ncm-project-about .item {
+    margin: 8px 0 0 !important; font-size: 12px !important; line-height: 18px; color: var(--colorBlack5, #7e8492);
+}
 #page_pc_setting .web-about .link.ncm-project-statement {
     display: block !important;
     margin: 0 !important;
@@ -766,6 +786,9 @@ class MusicWindow(Gtk.ApplicationWindow):
         self.set_default_size(*self.normal_size)
 
         self.set_decorated(False)
+        if display.__gtype__.name == "GdkWaylandDisplay":
+            # Tell GTK 3 the app draws its own controls so KWin skips its title bar.
+            self.set_titlebar(Gtk.Box(no_show_all=True))
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
         self.alpha_corners = bool(visual and screen.is_composited())

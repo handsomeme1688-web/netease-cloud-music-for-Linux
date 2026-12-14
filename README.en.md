@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/netease-cloud-music-512.png" width="88" height="88" alt="Sunset and sound waves">
+  <img src="website/static/icon.png" width="88" height="88" alt="Sunset and sound waves">
   <h1>NetEase Cloud Music Client for Linux (Unofficial)</h1>
   <p>An independent project by a NetEase Cloud Music listener</p>
   <p><strong>Source available · Noncommercial use only</strong></p>
@@ -58,7 +58,7 @@ python3 -m unittest discover -s tests -v
 
 - **Check for updates.** Starting with 1.4.2, Settings → About this app shows the current version, a manual check and an automatic check toggle. By default, the app queries GitHub for the latest stable release about 10 seconds after startup and hourly thereafter, without sending music account data. Review the version and highlights, postpone for 24 hours, skip that version or open its release page. Manual checks include skipped versions. Users on 1.4.1 or earlier need to upgrade once through their existing installation channel.
 - **Report a problem.** Include your distribution, desktop, app version, steps to reproduce and output from `netease-cloud-music --check`. Remove personal information and credentials first.
-- **Identify older versions.** Use `type -a netease-cloud-music` to check user and system launchers. The new icon and third-party labels are in the source tree. Existing release packages keep their original appearance.
+- **Identify older versions.** Use `type -a netease-cloud-music` to check user and system launchers. Open Settings → About this app to see which version is running.
 - **Remove the app and keep your data.** Use `sudo apt remove netease-cloud-music-webkit` for system packages or `bash uninstall.sh` from the corresponding source directory for per-user installs. Both keep the login, settings, cache and downloads by default.
 - **Maintain the website.** Preview `website/` locally with `python3 -m http.server --directory website`. Publish only its contents to the root of `gh-pages`. Preserve `apt/` and `.nojekyll`.
 

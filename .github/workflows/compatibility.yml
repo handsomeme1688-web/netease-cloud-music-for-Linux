@@ -129,6 +129,10 @@ jobs:
           chown -R nobody "$work"
           cd "$work"
           runuser -u nobody -- env HOME="$work" python3 -m unittest discover -s tests -v
+          if [[ "${{ matrix.image }}" == ubuntu:26.04 ]]; then
+            apt-get install -y --no-install-recommends xvfb xauth dbus-daemon
+            runuser -u nobody -- env HOME="$work" xvfb-run -a dbus-run-session -- python3 tests/check_settings.py
+          fi
       - name: Check removal of desktop files
         run: |
           apt-get purge -y netease-cloud-music-webkit

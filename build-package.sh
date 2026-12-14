@@ -35,7 +35,6 @@ install -m 0644 "$source_dir/LICENSE" "$docs/copyright"
 # Keep document links useful without shipping a second copy of the website.
 homepage=$(sed -n 's/^Homepage: //p' "$stage/DEBIAN/control")
 sed -i -e "s|website/static/|${homepage}static/|g" \
-  -e "s|assets/netease-cloud-music-512.png|${homepage}static/icon.png|g" \
   -e 's|](\([a-z_]*\.py\))|](../../netease-cloud-music/\1)|g' \
   -e 's/href="README.md"/href="README.zh-CN.md"/g; s/LICENSE/copyright/g' "$docs"/README.*.md
 installed_size=$(du -sk -- "$stage/usr" | cut -f1)
