@@ -9,6 +9,8 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -349,6 +351,85 @@ def configure_direct_connection(manager, context):
     target.set_network_proxy_settings(WebKit2.NetworkProxyMode.CUSTOM, settings)
 
 
+def sandbox_override(environ=None):
+    env = os.environ if environ is None else environ
+    setting = env.get("NETEASE_MUSIC_SANDBOX", "").strip().lower()
+    if setting in ("0", "false", "off", "no", "disabled"):
+        return False
+    if setting in ("1", "true", "on", "yes", "enabled"):
+        return True
+    if env.get("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS") == "1":
+        return False
+    return None
+
+
+def apparmor_restricts_userns(path="/proc/sys/kernel/apparmor_restrict_unprivileged_userns"):
+    try:
+        return Path(path).read_text(encoding="utf-8").strip() == "1"
+    except OSError:
+        return False
+
+
+def probe_webkit_sandbox(which=shutil.which, run=subprocess.run, apparmor_restricted=None):
+    bwrap = which("bwrap")
+    if not bwrap:
+        return None
+    true_command = which("true") or "/bin/true"
+    try:
+        result = run([bwrap, "--ro-bind", "/", "/", "--", true_command],
+                     capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode == 0:
+        return None
+    detail = (result.stderr or result.stdout or "").strip()
+    lowered = detail.lower()
+    restricted = apparmor_restricts_userns() if apparmor_restricted is None else bool(apparmor_restricted)
+    namespace_error = any(token in lowered for token in (
+        "uid map", "permission denied", "operation not permitted", "no permissions", "userns", "namespace",
+    ))
+    if not namespace_error and not restricted:
+        return None
+    return {
+        "detail": detail or f"bwrap 退出码 {result.returncode}",
+        "apparmor_restricted": restricted,
+    }
+
+
+def sandbox_failure_message(issue, allow_continue=True):
+    if issue.get("apparmor_restricted"):
+        cause = ("当前系统启用了 AppArmor 的非特权用户命名空间限制"
+                 "（kernel.apparmor_restrict_unprivileged_userns = 1），"
+                 "WebKitGTK 网页沙箱调用 bwrap 时被拦截，直接启动会导致窗口退出。")
+    else:
+        cause = "当前系统限制了 bwrap 创建非特权用户命名空间，WebKitGTK 网页沙箱无法启动。"
+    lines = [
+        cause,
+        f"错误信息：{issue.get('detail', '未知错误')}",
+        "",
+        "建议做法：为 /usr/bin/bwrap 添加放行 userns 的 AppArmor 规则后重新启动，以保持网页沙箱隔离。",
+    ]
+    if allow_continue:
+        lines.append("临时启动：可点击“仅本次无沙箱启动”，或设置环境变量 "
+                     "NETEASE_MUSIC_SANDBOX=off / WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1（会降低网页隔离级别）。")
+    else:
+        lines.append("当前已通过 NETEASE_MUSIC_SANDBOX 强制开启沙箱，因此不会自动降级。")
+    return "\n".join(lines)
+
+
+def sandbox_check_summary(environ=None, probe=probe_webkit_sandbox):
+    override = sandbox_override(environ)
+    if override is False:
+        return "网页沙箱：已关闭（由环境变量指定）"
+    issue = probe()
+    if issue is None:
+        return "网页沙箱：强制开启" if override is True else "网页沙箱：可用"
+    if issue.get("apparmor_restricted"):
+        return ("网页沙箱：不可用（bwrap 创建用户命名空间被 AppArmor 限制；"
+                "建议为 /usr/bin/bwrap 配置 AppArmor 放行，或临时设置 NETEASE_MUSIC_SANDBOX=off）")
+    return f"网页沙箱：不可用（{issue.get('detail', '未知错误')}；可临时设置 NETEASE_MUSIC_SANDBOX=off）"
+
+
 def supported_uri(uri):
     """Remote content never launches a browser, shell or local protocol handler."""
     try:
@@ -422,6 +503,44 @@ class MusicApplication(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.main_window = None
+        self.system_media = None
+        self.sandbox_enabled = True
+        self.startup_aborted = False
+
+    def prompt_sandbox_fallback(self, message, allow_continue=True):
+        dialog = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="网页沙箱无法启动",
+        )
+        dialog.format_secondary_text(message)
+        if allow_continue:
+            dialog.add_buttons("退出", Gtk.ResponseType.CANCEL, "仅本次无沙箱启动", Gtk.ResponseType.ACCEPT)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        else:
+            dialog.add_button("关闭", Gtk.ResponseType.CLOSE)
+            dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        response = dialog.run()
+        dialog.destroy()
+        return allow_continue and response == Gtk.ResponseType.ACCEPT
+
+    def resolve_sandbox_policy(self, probe=probe_webkit_sandbox, environ=None):
+        override = sandbox_override(environ)
+        if override is False:
+            self.sandbox_enabled = False
+            return True
+        issue = probe()
+        if issue is None:
+            self.sandbox_enabled = True
+            return True
+        allow_continue = override is None
+        message = sandbox_failure_message(issue, allow_continue=allow_continue)
+        print(f"网页沙箱无法启动：\n{message}", file=sys.stderr)
+        if self.prompt_sandbox_fallback(message, allow_continue=allow_continue):
+            self.sandbox_enabled = False
+            return True
+        self.startup_aborted = True
+        return False
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -448,6 +567,8 @@ class MusicApplication(Gtk.Application):
                 self.state = saved
         except (OSError, ValueError):
             pass
+        if not self.resolve_sandbox_policy():
+            return
         self.create_web_context()
         self.system_media = MediaService(
             self.get_dbus_connection(), APP_ID, APP_NAME,
@@ -471,7 +592,7 @@ class MusicApplication(Gtk.Application):
         self.manager.get_cookie_manager().set_persistent_storage(
             str(self.data_dir / "cookies.sqlite"), WebKit2.CookiePersistentStorage.SQLITE)
         self.context = WebKit2.WebContext.new_with_website_data_manager(self.manager)
-        self.context.set_sandbox_enabled(True)
+        self.context.set_sandbox_enabled(self.sandbox_enabled)
         configure_direct_connection(self.manager, self.context)
         self.context.connect("download-started", self.on_download)
         self.start_login_watch()
@@ -506,6 +627,8 @@ class MusicApplication(Gtk.Application):
         self.add_action(action)
 
     def do_activate(self):
+        if self.startup_aborted:
+            return
         if self.main_window is None:
             self.main_window = MusicWindow(self)
             self.main_window.connect("destroy", self.on_main_destroy)
@@ -514,7 +637,8 @@ class MusicApplication(Gtk.Application):
         self.main_window.present()
 
     def do_shutdown(self):
-        self.system_media.close()
+        if self.system_media:
+            self.system_media.close()
         self.stop_login_watch()
         if self.main_window:
             self.save_state(self.main_window)
@@ -2407,11 +2531,13 @@ def main():
         print(f"JavaScript 接口：{api}; 桌面会话：{os.environ.get('XDG_SESSION_TYPE', '未设置')}; "
               f"显示后端：{os.environ.get('GDK_BACKEND', '自动')}")
         print("网络方式：直连")
+        print(sandbox_check_summary())
         return 0
     os.umask(0o077)
     app = MusicApplication()
     try:
-        return app.run([sys.argv[0]])
+        status = app.run([sys.argv[0]])
+        return 1 if app.startup_aborted else status
     except KeyboardInterrupt:
         return 0
 
