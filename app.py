@@ -267,6 +267,82 @@ if display_backend in ("wayland", "x11"):
 elif os.environ.get("XDG_SESSION_TYPE") == "wayland" and os.environ.get("WAYLAND_DISPLAY"):
     os.environ["GDK_BACKEND"] = "wayland,x11"
 
+
+def is_x11_session(environ=None):
+    env = os.environ if environ is None else environ
+    display = env.get("DISPLAY", "").strip()
+    wayland = env.get("WAYLAND_DISPLAY", "").strip()
+    gdk_backend = env.get("GDK_BACKEND", "").strip().lower()
+    if gdk_backend:
+        backends = [part.strip() for part in gdk_backend.split(",") if part.strip()]
+        if not backends:
+            return False
+        if backends[0] == "x11":
+            return bool(display)
+        if backends[0] == "wayland":
+            return (not wayland) and ("x11" in backends[1:]) and bool(display)
+        return False
+    session = env.get("XDG_SESSION_TYPE", "").strip().lower()
+    if session == "wayland":
+        return False
+    if session == "x11":
+        return bool(display)
+    return bool(display) and not bool(wayland)
+
+
+def has_nvidia_proprietary_driver(version_path="/proc/driver/nvidia/version", drm_root="/sys/class/drm"):
+    try:
+        if Path(version_path).is_file():
+            return True
+    except OSError:
+        pass
+    try:
+        root = Path(drm_root)
+        if not root.is_dir():
+            return False
+        for entry in root.iterdir():
+            if not entry.name.startswith("card") or "-" in entry.name:
+                continue
+            uevent = entry / "device" / "uevent"
+            try:
+                if "DRIVER=nvidia" in uevent.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        return False
+    return False
+
+
+def configure_compositing_mode(environ=None, nvidia_driver=None):
+    """Avoid WebKitGTK accelerated-compositing freezes on X11 with NVIDIA drivers.
+
+    Must run before importing WebKit2 so the environment variable takes effect
+    during WebKitGTK renderer initialization.
+    """
+    env = os.environ if environ is None else environ
+    setting = env.get("NETEASE_MUSIC_COMPOSITING", "").strip().lower()
+    if setting in ("0", "false", "off", "no", "disabled"):
+        env["WEBKIT_DISABLE_COMPOSITING_MODE"] = "1"
+        return "已关闭（由 NETEASE_MUSIC_COMPOSITING 指定）"
+    if setting in ("1", "true", "on", "yes", "enabled"):
+        env.pop("WEBKIT_DISABLE_COMPOSITING_MODE", None)
+        return "强制开启（由 NETEASE_MUSIC_COMPOSITING 指定）"
+    existing = env.get("WEBKIT_DISABLE_COMPOSITING_MODE", "").strip()
+    if existing:
+        if existing == "1":
+            return "已关闭（由 WEBKIT_DISABLE_COMPOSITING_MODE 指定）"
+        return "默认（由 WEBKIT_DISABLE_COMPOSITING_MODE 指定）"
+    if is_x11_session(env):
+        nvidia = has_nvidia_proprietary_driver() if nvidia_driver is None else bool(nvidia_driver)
+        if nvidia:
+            env["WEBKIT_DISABLE_COMPOSITING_MODE"] = "1"
+            return "已关闭（检测到 X11 + NVIDIA 专有驱动，自动回退）"
+    return "默认"
+
+
+COMPOSITING_MODE_STATUS = configure_compositing_mode()
+
 try:
     import cairo
     import gi
@@ -2407,6 +2483,7 @@ def main():
         print(f"JavaScript 接口：{api}; 桌面会话：{os.environ.get('XDG_SESSION_TYPE', '未设置')}; "
               f"显示后端：{os.environ.get('GDK_BACKEND', '自动')}")
         print("网络方式：直连")
+        print(f"加速合成：{COMPOSITING_MODE_STATUS}")
         return 0
     os.umask(0o077)
     app = MusicApplication()
